@@ -250,19 +250,24 @@ function nuevos() {
 }
 const porLimite = (a, b) => (a.limite ? 0 : 1) - (b.limite ? 0 : 1) || String(a.limite).localeCompare(String(b.limite)) || String(a.fecha).localeCompare(String(b.fecha));
 const enCurso = () => G.d.items.filter(i => !i.nuevo).sort(porLimite);
-const FILTROS = [['todo', 'Todo', () => true], ['evaluar', 'Por evaluar · Nivel 3', porEvaluar], ['impresoras', 'Impresoras · Canon', impresora], ['mio', 'Asignado a mí', mio]];
-const misGestiones = () => enCurso().filter(i => porEvaluar(i) || impresora(i) || mio(i));
+const FILTROS = [['todo', 'Todo', () => true], ['evaluar', 'Por evaluar · Nivel 3', porEvaluar], ['impresoras', 'Impresoras · Canon', impresora], ['mio', 'Asignado a mí', mio],
+  ['hechoJ', 'Completado por Jesús', i => hechoJ(i)], ['verJ', 'Ver con Jesús', i => verJ(i)]];
+const misGestiones = () => enCurso().filter(i => porEvaluar(i) || impresora(i) || mio(i) || hechoJ(i) || verJ(i));
 const jesus = () => G.d.items.filter(deJesus).sort(porLimite);
 // Cupo de Jesús: «En Proceso» = lo tiene él (Ahora); «Pendiente»/vacío = en espera; «Esperando Materiales/MO» = frenado
 const enProceso = i => i.estado === 'En Proceso';
+const hechoJ = i => i.estado === 'Hecho (a validar)';   // Jesús tocó «✓ Hecho» en Mis tareas
+const verJ = i => i.estado === 'Ver con Daiana';        // Jesús tocó «Ver juntos»
 const frenado = i => /^esperando/i.test(i.estado);
 const repJ = () => jesus().filter(i => i.tipo === 'Reparación');
 const ahoraJ = () => repJ().filter(enProceso);
 const frenadoJ = () => repJ().filter(frenado);
 const ms = s => s ? new Date(s).getTime() : Infinity;
 const ordenCupo = (a, b) => (riesgo(b) - riesgo(a)) || (ms(a.limite) - ms(b.limite)) || (ms(a.fecha) - ms(b.fecha));
-const esperaJ = () => repJ().filter(i => !enProceso(i) && !frenado(i)).sort(ordenCupo);
-const otrosJ = () => jesus().filter(i => i.tipo !== 'Reparación');
+const esperaJ = () => repJ().filter(i => !enProceso(i) && !frenado(i) && !hechoJ(i) && !verJ(i)).sort(ordenCupo);
+const validarJ = () => jesus().filter(hechoJ);
+const verJuntosJ = () => jesus().filter(verJ);
+const otrosJ = () => jesus().filter(i => i.tipo !== 'Reparación' && !hechoJ(i) && !verJ(i));
 const cupo = () => G.d.cupo || 8;
 function listaSin(t) { return t === 'nuevos' ? nuevos() : t === 'mias' ? misGestiones() : t === 'jesus' ? jesus() : enCurso(); }
 function lista(t) { const l = listaSin(t), f = G.tipo[t]; return f && f !== 'todos' ? l.filter(i => i.tipo === f) : l; }
@@ -334,9 +339,12 @@ function render(soloNav) {
 }
 
 function pintarJesus() {
-  const a = ahoraJ(), e = esperaJ(), fr = frenadoJ(), o = otrosJ(), c = cupo();
+  const a = ahoraJ(), e = esperaJ(), fr = frenadoJ(), o = otrosJ(), c = cupo(), hv = validarJ(), vj = verJuntosJ();
   const tabla = (l, f) => l.length ? '<div class="tabla">' + l.map(f).join('') + '</div>' : '';
-  let h = `<div class="grupo"><h2>Ahora</h2><span class="${a.length >= c ? 'lleno' : ''}">${a.length} de ${c}${a.length >= c ? ' · llegó al tope' : ''}</span></div>`;
+  let h = '';
+  if (hv.length) h += `<div class="grupo"><h2>✓ Hecho por Jesús · a validar</h2><span>${hv.length} · abrilo para cerrar y avisar</span></div>` + tabla(hv, i => fila(i));
+  if (vj.length) h += `<div class="grupo"><h2>Ver juntos</h2><span>${vj.length} · Jesús quiere verlo con vos</span></div>` + tabla(vj, i => fila(i));
+  h += `<div class="grupo"><h2>Ahora</h2><span class="${a.length >= c ? 'lleno' : ''}">${a.length} de ${c}${a.length >= c ? ' · llegó al tope' : ''}</span></div>`;
   h += tabla(a, i => fila(i, { devolver: true })) || '<div class="vacio">Jesús no tiene nada en proceso.</div>';
   h += `<div class="grupo"><h2>En espera</h2><span>${e.length ? e.length + ' · no le llegan hasta que se los pases' : ''}</span></div>`;
   if (e.length) h += '<p class="ayuda">Nada entra solo: vos elegís cuándo pasarle cada cosa. Orden sugerido: riesgos de seguridad primero, después lo que tiene plazo más cerca.</p>';
@@ -423,6 +431,8 @@ function chipEstado(i) {
   if (G.tab === 'mias') {
     if (porEvaluar(i)) return 'Por evaluar';
     if (impresora(i)) return 'Canon';
+    if (hechoJ(i)) return '✓ Hecho por Jesús';
+    if (verJ(i)) return 'Ver con Jesús';
     if (mio(i)) return 'Asignado a mí';
   }
   return (i.tipo === 'Reparación' ? (i.diag.replace(/\s*\(.*/, '') + (i.estado ? ' · ' + i.estado : '')) : i.estado) || i.tipo;
@@ -431,7 +441,9 @@ function chipEstado(i) {
 function fila(i, x) {
   x = x || {};
   const l = limite(i);
-  const sub = [i.lugar, i.asignado ? 'asignado a ' + (mio(i) ? 'mí' : i.asignado) : '', i.nota].filter(Boolean).join(' · ');
+  // De la nota, solo la última línea y sin el enlace de la foto
+  const nota = String(i.nota || '').trim().split('\n').pop().replace(/ · foto: \S+/, '');
+  const sub = [i.lugar, i.asignado ? 'asignado a ' + (mio(i) ? 'mí' : i.asignado) : '', nota].filter(Boolean).join(' · ');
   return `<div class="fila">${x.pos ? `<span class="pos">${x.pos}º</span>` : ''}<span class="lim ${l.c}">${esc(l.t)}</span>
     <div class="cf"><button class="mi" onclick="abrir(${q(i.id)})" title="Ver">${i.mini ? `<img src="${esc(i.mini)}" alt="Foto" loading="lazy">` : (i.foto || i.fotos ? 'foto' : '')}</button>
     <div class="tx"><span class="t1">${esc(i.titulo)}</span><span class="t2">${esc(sub)}</span></div></div>
@@ -448,7 +460,7 @@ const pila = n => String(n || '').trim().split(/\s+/)[0];
 function abrir(id, sinPintar) {
   const i = item(id); if (!i) return;
   G.sel = id; G.editado = false; G.error = ''; G.abierto = Date.now();
-  G.f = { diag: i.diag, estado: i.estado, asignado: i.asignado, nota: i.nota, agendado: i.agendado ? local(i.agendado) : '', completar: false };
+  G.f = { diag: i.diag, estado: i.estado, asignado: i.asignado, nota: i.nota, agendado: i.agendado ? local(i.agendado) : '', completar: hechoJ(i) };
   const a = auto(i, G.f); G.f.respuesta = a.texto; G.f.enviar = a.enviar;
   if (!sinPintar) render();
   cargarFoto(i);
@@ -497,6 +509,8 @@ function detalle() {
       <textarea class="resp" id="fResp" rows="6" oninput="G.f.respuesta=this.value;if(!G.editado){const p=this.selectionStart;G.editado=true;repintarDetalle();const t=document.getElementById('fResp');t.focus();t.setSelectionRange(p,p)}">${esc(f.respuesta)}</textarea>
       <div class="cierre">${f.completar ? '' : 'Gracias por usar el portal de reportes… · '}Firma del colegio</div></div>
       ${G.editado ? '<button class="mover" onclick="textoAuto()">Volver al texto automático</button>' : ''}</div>`;
+  const fotoDesp = (String(i.nota || '').match(/foto: (https:\/\/drive\.google\.com\/\S+)/g) || []).pop();
+  if (fotoDesp) h += `<a class="mover" href="${esc(fotoDesp.slice(6))}" target="_blank" rel="noopener">📷 Ver foto de cómo quedó</a>`;
   h += conNota ? `<div class="dos"><label class="campo">${esc(notaEt)}<textarea rows="5" oninput="G.f.nota=this.value">${esc(f.nota)}</textarea></label>${resp}</div>` : resp;
 
   h += `<label class="hecho${f.completar ? ' on' : ''}"><input type="checkbox" ${f.completar ? 'checked' : ''} onchange="poner('completar',this.checked)"> Ya está hecho: marcar Completado${i.tipo === 'Reparación' || i.tipo === 'Limpieza' || i.tipo === 'Necesidad' ? ' y avisar' : ''}</label>`;
@@ -699,14 +713,14 @@ const MOCK = (() => {
   ];
   const lugares = [['Primaria', '3º EP LAVAN', 'Paredes / suelo / pintura', 'Pintar la pared del fondo', '🔵 Molesta', 1], ['ESO', 'Aula 2º ESO A', 'Mobiliario', 'Silla con la pata floja', '🟡 Puede empeorar / rotura mayor', 1], ['Infantil', 'Inf. 3', 'Puertas / ventanas / persianas', 'La persiana no baja', '🟠 Impide usar el espacio o elemento', 1], ['IB', 'Biblioteca', 'Electricidad / luz', 'Tubo de luz parpadea', '🔵 Molesta', 1], ['Polideportivo', 'Vestuario', 'Fontanería / agua', 'Grifo que gotea', '🟡 Puede empeorar / rotura mayor', 2], ['Primaria', 'Patio', 'Exteriores', 'Banco con un listón roto', '🔴 Riesgo de seguridad', 1], ['ESO', 'Laboratorio ESO', 'Mobiliario', 'Puerta de armario descolgada', '🔵 Molesta', 1], ['Áreas comunes', 'Hall', 'Paredes / suelo / pintura', 'Baldosa suelta en la entrada', '🟠 Impide usar el espacio o elemento', 1], ['IB', 'Aula 1º Bach', 'Puertas / ventanas / persianas', 'Ventana que no cierra', '🟡 Puede empeorar / rotura mayor', 1], ['Infantil', 'Patio Infantil', 'Exteriores', 'Arenero con tablas sueltas', '🟡 Puede empeorar / rotura mayor', 1], ['Primaria', '1º EP', 'Mobiliario', 'Perchero caído', '🔵 Molesta', 1], ['ESO', 'Pasillo ESO', 'Electricidad / luz', 'Enchufe roto', '🟠 Impide usar el espacio o elemento', 1]];
   lugares.forEach(([zona, espacio, cat, titulo, prioridad, nv], k) => items.push(it({ id: 'INC-01' + (20 + k), tipo: 'Reparación', hoja: 'Reparaciones', fecha: h(100 + k * 9), email: 'flor@ibngabirol.com', reporta: 'Flor', zona, espacio, cat, titulo, que: cat + ' · ' + titulo, prioridad,
-    diag: k === 10 ? '' : k === 9 ? 'Nivel 3 (Estudio 72hs)' : nv === 2 ? 'Nivel 2 (Externo 7 días)' : 'Nivel 1 (Interno 48hs)', estado: k < 6 ? 'En Proceso' : k === 6 ? 'Esperando Materiales/MO' : 'Pendiente', asignado: 'Jesús', nuevo: false, limite: f(k % 5 - 1, 9 + k % 4) })));
+    diag: k === 10 ? '' : k === 9 ? 'Nivel 3 (Estudio 72hs)' : nv === 2 ? 'Nivel 2 (Externo 7 días)' : 'Nivel 1 (Interno 48hs)', estado: k === 0 ? 'Hecho (a validar)' : k === 1 ? 'Ver con Daiana' : k < 6 ? 'En Proceso' : k === 6 ? 'Esperando Materiales/MO' : 'Pendiente', nota: k === 0 ? 'Jesús miércoles 17/12 10:20: ✓ hecho · quedó pintada · foto: https://drive.google.com/open?id=ejemplo' : k === 1 ? 'Jesús miércoles 17/12 09:05: ver juntos · ¿la cambiamos o la pegamos?' : '', asignado: 'Jesús', nuevo: false, limite: f(k % 5 - 1, 9 + k % 4) })));
   let cupoM = 8;
   const corteM = h(60);
   items.forEach(i => { i.relevamiento = i.fecha < corteM; if (i.relevamiento && i.tipo === 'Reparación' && nivel(i.diag) !== 1) i.limite = ''; });
   const fx = (c1, c2) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="' + c1 + '"/><circle cx="50" cy="34" r="18" fill="' + c2 + '"/><rect y="56" width="80" height="24" fill="' + c2 + '" opacity=".6"/></svg>');
   [['INC-0185', '#C9B79C', '#8C6B4A'], ['INC-0184', '#BFD3E0', '#5B7F99'], ['INC-0160', '#D8CBB8', '#7A5E3E'], ['INC-0178', '#E6E1D3', '#B39B5B']].forEach(([id, a, b]) => { const x = items.find(i => i.id === id); if (x) x.mini = fx(a, b); });
   const opciones = {
-    'Reparación': { asignado: ['Jesús', 'Soporte Mant.', 'Daiana', 'Jardinero', 'Otro', 'Yerico Garantías'], diag: ['Nivel 1 (Interno 48hs)', 'Nivel 2 (Externo 7 días)', 'Nivel 3 (Estudio 72hs)'], estado: ['Pendiente', 'En Proceso', 'Esperando Materiales/MO'], nota: true, agendado: false },
+    'Reparación': { asignado: ['Jesús', 'Soporte Mant.', 'Daiana', 'Jardinero', 'Otro', 'Yerico Garantías'], diag: ['Nivel 1 (Interno 48hs)', 'Nivel 2 (Externo 7 días)', 'Nivel 3 (Estudio 72hs)'], estado: ['Pendiente', 'En Proceso', 'Esperando Materiales/MO', 'Hecho (a validar)', 'Ver con Daiana'], nota: true, agendado: false },
     'Limpieza': { asignado: ['Eleonora', 'Shirley', 'Maribel', 'Teo', 'Francisca'], diag: [], estado: ['Pendiente', 'Agendado', 'En Proceso'], nota: true, agendado: true },
     'Necesidad': { asignado: ['Jesús', 'Yerico', 'Daiana', 'Limpieza', 'Otro'], diag: [], estado: ['Pendiente', 'Agendado', 'Preparado'], nota: true, agendado: false },
     'Mejora': { asignado: ['Jesús', 'Yerico', 'Daiana', 'Jardinero', 'Otro'], diag: ['🟢 Programar', '🟡 Evaluar', '⚪ Aparcar'], estado: ['Pendiente', 'En consulta', 'Aprobada', 'En proceso', 'Descartada'], nota: false, agendado: false },

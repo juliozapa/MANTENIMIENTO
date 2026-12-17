@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1C2541">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Mis tareas · Mantenimiento</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --oscuro:#1C2541;--medio:#1A7FB4;--vivo:#40A028;--verde:#2F7A22;--verde2:#E8F3E4;
+  --texto:#1E2A33;--texto2:#5B6B77;--borde:#DCE3E8;--fondo:#F6F8FA;--gris:#F0F3F5;
+  --rojo:#D64550;--rojo2:#FCE6E8;--rojo3:#9B2530;--ambar2:#FDF1DC;--ambar3:#7A4F08;--nota:#FFF8E1;--nota2:#E9D9A6;
+}
+[hidden]{display:none!important}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:Inter,system-ui,sans-serif;font-size:17px;line-height:1.4;color:var(--texto);background:var(--fondo);-webkit-font-smoothing:antialiased}
+button{font-family:inherit;font-size:inherit;cursor:pointer;color:inherit}
+textarea,input{font-family:inherit;font-size:17px;color:var(--texto)}
+:focus-visible{outline:3px solid #7CC3E8;outline-offset:2px}
+header{background:var(--oscuro);color:#fff;position:sticky;top:0;z-index:20}
+.hd{display:flex;align-items:center;gap:12px;padding:12px 16px;max-width:640px;margin:0 auto}
+.marca{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none}
+.marca img{height:34px}
+.marca b{display:block;font-size:17px}
+.marca small{display:block;font-size:12px;color:#B8C4D6}
+.hd a.rep{margin-left:auto;background:#E3F3FB;color:var(--oscuro);text-decoration:none;font-weight:600;font-size:14px;border-radius:10px;padding:9px 12px}
+main{max-width:640px;margin:0 auto;padding:18px 14px 90px}
+h1{font-size:24px;margin:0 0 2px}
+.sub{color:var(--texto2);margin:0 0 16px;font-size:15px}
+.cargando,.vacio,.err{background:#fff;border:1px solid var(--borde);border-radius:16px;padding:28px 18px;text-align:center;color:var(--texto2)}
+.err{color:var(--rojo3);background:var(--rojo2);border-color:#F3C2C7}
+.tarea{background:#fff;border:1px solid var(--borde);border-radius:18px;overflow:hidden;margin-bottom:16px;box-shadow:0 1px 3px rgba(16,36,29,.05)}
+.tarea .foto{width:100%;aspect-ratio:2/1;background:var(--gris);display:flex;align-items:center;justify-content:center;color:#A9B4BE;font-size:14px;overflow:hidden;border:0;padding:0}
+.tarea .foto img{width:100%;height:100%;object-fit:cover;display:block}
+.tarea .cuerpo{padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px}
+.fila1{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.cuando{border-radius:8px;padding:4px 10px;font-size:14px;font-weight:700;background:var(--gris);color:#44525C}
+.cuando.rj{background:var(--rojo2);color:var(--rojo3)}
+.cuando.am{background:var(--ambar2);color:var(--ambar3)}
+.tipo{font-size:14px;color:var(--texto2)}
+.riesgo{font-size:14px;font-weight:700;color:var(--rojo3)}
+.tarea h2{font-size:21px;margin:0;line-height:1.25}
+.lugar{font-size:16px;color:var(--texto2);display:flex;gap:6px;align-items:flex-start}
+.nota{background:var(--nota);border:1px solid var(--nota2);border-radius:12px;padding:10px 12px;font-size:16px;white-space:pre-line}
+.nota b{display:block;font-size:13px;color:#7A6418;margin-bottom:2px}
+.espera{background:#EEF0FA;color:#3D4380;border-radius:10px;padding:8px 12px;font-size:15px;font-weight:600}
+.botones{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-top:4px}
+.btn{border:0;border-radius:14px;min-height:58px;font-weight:700;font-size:18px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px}
+.btn.ok{background:var(--vivo);color:#fff}
+.btn.ok:active{background:var(--verde)}
+.btn.sec{background:#fff;border:2px solid var(--borde);color:var(--texto)}
+.btn:disabled{opacity:.55}
+/* Hoja inferior (Hecho / Ver juntos) */
+.capa{position:fixed;inset:0;z-index:40;background:rgba(16,24,40,.5);display:flex;align-items:flex-end;justify-content:center}
+.hoja{background:#fff;width:100%;max-width:640px;border-radius:22px 22px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;max-height:92vh;overflow:auto}
+.hoja h3{margin:0;font-size:21px}
+.hoja p{margin:0;color:var(--texto2);font-size:15px}
+.hoja textarea{width:100%;border:2px solid var(--borde);border-radius:12px;padding:12px;min-height:84px;resize:vertical}
+.hoja label.t{font-weight:600;font-size:15px}
+.camara{border:2px dashed #B9C6D0;background:var(--fondo);border-radius:14px;min-height:64px;font-weight:600;font-size:17px;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+.prev{position:relative}
+.prev img{width:100%;max-height:260px;object-fit:cover;border-radius:14px;display:block}
+.prev button{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.65);color:#fff;border:0;border-radius:999px;padding:6px 12px;font-size:14px}
+.hoja .acciones{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+.aviso{color:var(--rojo3);font-size:15px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--oscuro);color:#fff;padding:14px 18px;border-radius:14px;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.25);max-width:calc(100% - 32px);font-size:16px}
+</style>
+</head>
+<body>
+<header>
+  <div class="hd">
+    <a class="marca" href="./"><img src="logo-blanco.png" alt=""><div><b>Mis tareas</b><small>Mantenimiento · Ibn Gabirol</small></div></a>
+    <a class="rep" href="./">+ Reportar</a>
+  </div>
+</header>
+<main id="app"><div class="cargando">Cargando tus tareas…</div></main>
+<div id="capa"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<input type="file" id="fArchivo" accept="image/*" capture="environment" hidden onchange="fotoElegida(this)">
+
+<script src="app.js?v=30"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const q = s => esc(JSON.stringify(s));
+const T = { d: null, hoja: null, foto: {}, enviando: false };
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const ICONO = { 'Reparación': '🛠️ Reparación', 'Necesidad': '📅 Pedido', 'Retirar': '🚚 Retirar' };
+
+async function cargar() {
+  try { T.d = await api('misTareas'); }
+  catch (e) {
+    if (e instanceof LoginNeeded) { location.href = './'; return; }
+    $('#app').innerHTML = '<div class="err">' + esc(e.message || e) + '</div>'; return;
+  }
+  render();
+  T.d.items.forEach(cargarFoto);
+}
+
+/* ---------- Fechas ---------- */
+const dd = n => String(n).padStart(2, '0');
+function cuando(i) {
+  const d = i.limite ? new Date(i.limite) : null;
+  if (!d) return { t: 'Sin fecha', c: '' };
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  const dia = new Date(d); dia.setHours(0, 0, 0, 0);
+  const n = Math.round((dia - hoy) / 864e5), hora = dd(d.getHours()) + ':' + dd(d.getMinutes());
+  const conHora = d.getHours() || d.getMinutes();
+  if (d < new Date() && n < 0) return { t: 'Atrasado', c: 'rj' };
+  if (n <= 0) return { t: 'Hoy' + (conHora ? ' ' + hora : ''), c: 'rj' };
+  if (n === 1) return { t: 'Mañana' + (conHora ? ' ' + hora : ''), c: 'am' };
+  return { t: DIAS[d.getDay()].replace(/^./, c => c.toUpperCase()) + ' ' + dd(d.getDate()) + '/' + dd(d.getMonth() + 1), c: '' };
+}
+const orden = (a, b) => (a.verJuntos - b.verJuntos) || ((a.limite ? 0 : 1) - (b.limite ? 0 : 1)) || String(a.limite).localeCompare(String(b.limite))
+  || (/^🔴/.test(b.prioridad) - /^🔴/.test(a.prioridad)) || String(a.fecha).localeCompare(String(b.fecha));
+
+/* ---------- Pintar ---------- */
+function render() {
+  const l = T.d.items.slice().sort(orden);
+  const pila = String(T.d.yo || '').split(/\s+/)[0];
+  const n = l.filter(i => !i.verJuntos).length;
+  let h = `<h1>Hola ${esc(pila)}</h1><p class="sub">${n ? (n === 1 ? 'Tenés 1 tarea' : 'Tenés ' + n + ' tareas') + ', la más urgente primero.' : 'No tenés tareas pendientes.'}</p>`;
+  h += l.length ? l.map(tarjeta).join('') : '<div class="vacio">Nada por ahora. 🎉<br>Cuando Daiana te pase algo, aparece acá.</div>';
+  $('#app').innerHTML = h;
+}
+
+function tarjeta(i) {
+  const c = cuando(i);
+  const src = T.foto[i.id] || i.mini;
+  const nota = String(i.nota || '').trim();
+  return `<article class="tarea" id="t-${esc(i.id)}">
+    <div class="foto">${src ? `<img src="${esc(src)}" alt="Foto del problema">` : 'Sin foto'}</div>
+    <div class="cuerpo">
+      <div class="fila1"><span class="cuando ${c.c}">${esc(c.t)}</span><span class="tipo">${esc(ICONO[i.tipo] || i.tipo)}${i.cat ? ' · ' + esc(i.cat) : ''}</span>${/^🔴/.test(i.prioridad) ? '<span class="riesgo">🔴 Riesgo</span>' : ''}</div>
+      <h2>${esc(i.titulo)}</h2>
+      <div class="lugar"><span aria-hidden="true">📍</span><span>${esc(i.lugar)}</span></div>
+      ${nota ? `<div class="nota"><b>Nota</b>${esc(nota)}</div>` : ''}
+      ${i.verJuntos ? '<div class="espera">Esperando a Daiana para verlo juntos</div>' : ''}
+      <div class="botones">
+        <button class="btn ok" onclick="abrirHecho(${q(i.id)})">✓ Hecho</button>
+        <button class="btn sec" onclick="abrirVer(${q(i.id)})">Ver juntos</button>
+      </div>
+    </div>
+  </article>`;
+}
+
+async function cargarFoto(i) {
+  if (!i.foto || T.foto[i.id]) return;
+  try {
+    T.foto[i.id] = await api('getFoto', i.foto);
+    const b = document.querySelector('#t-' + CSS.escape(i.id) + ' .foto');
+    if (b && T.foto[i.id]) b.innerHTML = `<img src="${esc(T.foto[i.id])}" alt="Foto del problema">`;
+  } catch (e) { console.warn('Foto:', e.message || e); }
+}
+
+/* ---------- Hecho / Ver juntos ---------- */
+const item = id => T.d.items.find(i => i.id === id);
+function abrirHecho(id) { T.hoja = { id, tipo: 'hecho', texto: '', foto: '' }; pintarHoja(); }
+function abrirVer(id) { T.hoja = { id, tipo: 'ver', texto: '', foto: '' }; pintarHoja(); }
+function cerrarHoja() { if (T.enviando) return; T.hoja = null; pintarHoja(); }
+
+function pintarHoja() {
+  const s = T.hoja, el = $('#capa');
+  document.body.style.overflow = s ? 'hidden' : '';
+  if (!s) { el.innerHTML = ''; return; }
+  const i = item(s.id); if (!i) { T.hoja = null; el.innerHTML = ''; return; }
+  const hecho = s.tipo === 'hecho';
+  el.innerHTML = `<div class="capa" onclick="if(event.target===this)cerrarHoja()"><div class="hoja" role="dialog" aria-modal="true" aria-label="${hecho ? 'Marcar como hecho' : 'Ver juntos'}">
+    <h3>${hecho ? '✓ ¿Terminaste?' : 'Ver juntos'}</h3>
+    <p><b>${esc(i.titulo)}</b> · ${esc(i.lugar)}</p>
+    ${hecho ? (i.tipo === 'Retirar' ? '' : '<p>Daiana lo revisa y le avisa a quien lo reportó.</p>') + (s.foto
+      ? `<div class="prev"><img src="${esc(s.foto)}" alt="Foto de cómo quedó"><button onclick="T.hoja.foto='';pintarHoja()">Quitar</button></div>`
+      : '<button class="camara" onclick="$(\'#fArchivo\').click()">📷 Sacar foto de cómo quedó <span style="font-weight:400;color:var(--texto2)">(opcional)</span></button>') : ''}
+    <label class="t" for="hTexto">${hecho ? 'Algo para contarle a Daiana <span style="font-weight:400;color:var(--texto2)">(opcional)</span>' : '¿Qué querés ver con Daiana?'}</label>
+    <textarea id="hTexto" maxlength="300" placeholder="${hecho ? 'Ej.: cambié la bisagra, falta pintar' : 'Ej.: no sé si cambiar la pieza o pegarla'}" oninput="T.hoja.texto=this.value">${esc(s.texto)}</textarea>
+    ${s.error ? `<div class="aviso">${esc(s.error)}</div>` : ''}
+    <div class="acciones">
+      <button class="btn sec" onclick="cerrarHoja()" ${T.enviando ? 'disabled' : ''}>Cancelar</button>
+      <button class="btn ok" onclick="enviarHoja()" ${T.enviando ? 'disabled' : ''}>${T.enviando ? 'Guardando…' : hecho ? 'Listo, está hecho' : 'Avisar a Daiana'}</button>
+    </div>
+  </div></div>`;
+  if (!hecho && !s.texto) setTimeout(() => { const t = $('#hTexto'); if (t) t.focus(); }, 50);
+}
+
+async function fotoElegida(input) {
+  const f = input.files && input.files[0];
+  input.value = '';
+  if (!f || !T.hoja) return;
+  try {
+    const url = URL.createObjectURL(f);
+    const img = await new Promise((ok, ko) => { const x = new Image(); x.onload = () => ok(x); x.onerror = ko; x.src = url; });
+    const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    T.hoja.foto = c.toDataURL('image/jpeg', .78);
+    URL.revokeObjectURL(url);
+  } catch (e) { T.hoja.error = 'No pude leer la foto. Probá otra vez.'; }
+  pintarHoja();
+}
+
+async function enviarHoja() {
+  const s = T.hoja; if (!s || T.enviando) return;
+  const texto = String(s.texto || '').trim();
+  if (s.tipo === 'ver' && !texto) { s.error = 'Escribí en una línea qué querés ver.'; return pintarHoja(); }
+  T.enviando = true; s.error = ''; pintarHoja();
+  try {
+    if (s.tipo === 'hecho') await api('tareaHecha', s.id, { texto, foto: s.foto });
+    else await api('tareaVerJuntos', s.id, texto);
+    const i = item(s.id);
+    if (s.tipo === 'hecho') T.d.items = T.d.items.filter(x => x !== i);
+    else { i.verJuntos = true; i.nota = (i.nota ? i.nota + '\n' : '') + 'Ver juntos · ' + texto; }
+    T.enviando = false; T.hoja = null; pintarHoja(); render();
+    toast(s.tipo === 'hecho' ? '¡Bien! Daiana lo va a revisar.' : 'Listo, Daiana lo va a ver.');
+  } catch (e) {
+    T.enviando = false;
+    if (e instanceof LoginNeeded) { location.href = './'; return; }
+    s.error = 'No se pudo guardar: ' + (e.message || e); pintarHoja();
+  }
+}
+
+let tt;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => { el.hidden = true; }, 3500); }
+addEventListener('keydown', e => { if (e.key === 'Escape' && T.hoja) cerrarHoja(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && T.d && !T.hoja) cargar(); });
+
+/* ---------- Datos de ejemplo (?mock=1) ---------- */
+const MOCK = (() => {
+  const f = (dias, hora) => { const d = new Date(); d.setDate(d.getDate() + dias); d.setHours(hora || 0, 0, 0, 0); return d.toISOString(); };
+  const fx = (c1, c2) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="160" height="100" fill="' + c1 + '"/><circle cx="100" cy="42" r="22" fill="' + c2 + '"/><rect y="70" width="160" height="30" fill="' + c2 + '" opacity=".6"/></svg>');
+  const items = [
+    { id: 'INC-0160', tipo: 'Reparación', lugar: 'Sinagoga (ESO)', titulo: 'Bisagras de la puerta de la Sinagoga', cat: 'Puertas / ventanas / persianas', prioridad: '🔵 Molesta', nota: 'Falta una bisagra igual. Hay en el depósito.', limite: f(1, 18), mini: fx('#D8CBB8', '#7A5E3E') },
+    { id: 'INC-0125', tipo: 'Reparación', lugar: 'Patio (Primaria)', titulo: 'Banco con un listón roto', cat: 'Exteriores', prioridad: '🔴 Riesgo de seguridad', nota: '', limite: f(0, 13), mini: fx('#C9D6B8', '#5E7A3E') },
+    { id: 'INC-0183', tipo: 'Necesidad', lugar: 'Pasillo / escalera Primaria (Primaria)', titulo: '2 mesas blancas para el jueves 10:00', cat: '', prioridad: '', nota: '', limite: f(2, 10) },
+    { id: 'INC-0182', tipo: 'Retirar', lugar: 'Sala de profes ESO (ESO)', titulo: 'Sillas rotas junto a la ventana', cat: '', prioridad: '', nota: '', limite: '' },
+    { id: 'INC-0121', tipo: 'Reparación', lugar: 'Aula 2º ESO A (ESO)', titulo: 'Silla con la pata floja', cat: 'Mobiliario', prioridad: '🟡 Puede empeorar / rotura mayor', nota: 'Jesús 16/12: ver juntos · ¿la cambiamos o la pegamos?', limite: f(-1, 9), verJuntos: true },
+  ].map(i => Object.assign({ foto: '', fecha: f(-5), estado: 'En Proceso', verJuntos: false }, i));
+  const espera = (v, ms) => new Promise(r => setTimeout(() => r(v), ms || 400));
+  return {
+    misTareas: () => espera({ items: JSON.parse(JSON.stringify(items)), yo: 'Jesús Hernando', ahora: new Date().toISOString() }),
+    getFoto: () => espera(''),
+    tareaHecha: id => { items.splice(items.findIndex(i => i.id === id), 1); return espera({ ok: true }, 800); },
+    tareaVerJuntos: id => { items.find(i => i.id === id).verJuntos = true; return espera({ ok: true }, 600); },
+  };
+})();
+
+cargar();
+</script>
+</body>
+</html>

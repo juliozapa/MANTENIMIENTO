@@ -292,6 +292,7 @@ async function arrancar() {
   const p = params();
   // Accesos: «Panel» (todos los avisos, solo lectura) y «Planilla» (gestión, solo mantenimiento)
   if (u.edita) { const a = $('#lnkPanel'); a.hidden = false; a.href = 'gestion.html' + (MOCK_MODE ? '?mock=1' : ''); a.textContent = 'Gestionar'; }   // 17/12: mantenimiento gestiona desde gestion.html
+  else if (u.tareas) { const a = $('#lnkPanel'); a.hidden = false; a.href = 'tareas.html' + (MOCK_MODE ? '?mock=1' : ''); a.textContent = 'Mis tareas'; }   // fase 3: Jesús (rol Equipo)
   else if (u.vePanel) $('#lnkPanel').hidden = false;
   if (S.init.hojaPlanilla) { const a = $('#lnkHoja'); a.hidden = false; a.href = S.init.hojaPlanilla; }
   $('#bSalir').hidden = MOCK_MODE;
