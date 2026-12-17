@@ -95,8 +95,8 @@ h1{margin:0;font-size:20px;font-weight:700}
 .pill{border:1px solid var(--borde);background:#fff;border-radius:999px;padding:8px 16px;min-height:40px}
 .pill.on{border:2px solid var(--medio);background:var(--suave);color:var(--medio2);font-weight:600;padding:7px 15px}
 .dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-label.campo{display:flex;flex-direction:column;gap:6px;font-weight:600}
-label.campo small{font-weight:400;font-size:12px;color:var(--texto2)}
+label.campo,div.campo{display:flex;flex-direction:column;gap:6px;font-weight:600}
+.campo small{font-weight:400;font-size:12px;color:var(--texto2)}
 textarea{border:1px solid var(--borde);border-radius:10px;padding:10px;font-weight:400;resize:vertical;width:100%;line-height:1.45}
 textarea.resp{background:#FBFCFD}
 input[type=datetime-local]{border:1px solid var(--borde);border-radius:10px;padding:10px;max-width:260px}
@@ -125,6 +125,17 @@ input[type=datetime-local]{border:1px solid var(--borde);border-radius:10px;padd
 .fila .tx{flex:1 1 300px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .fila .t1{font-weight:600}
 .fila .t2{color:var(--texto2);font-size:13px}
+.tipos{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.tipos button{border:1px solid var(--borde);background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;min-height:36px}
+.tipos button.on{border-color:var(--oscuro);background:var(--oscuro);color:#fff;font-weight:600}
+.tipos button[disabled]{opacity:.45;cursor:default}
+.mover{align-self:flex-start;border:0;background:none;color:var(--medio);font-weight:600;padding:6px 0;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.campo>label{display:flex;flex-direction:column;gap:2px}
+.campo>label small{font-weight:400;font-size:12px;color:var(--texto2)}
+.correo{border:1px solid var(--borde);border-radius:10px;background:#FBFCFD;padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-weight:400}
+.correo .saludo{color:var(--texto3)}
+.correo textarea{border:0;background:#fff;border-radius:8px;box-shadow:inset 0 0 0 1px var(--linea);padding:8px 10px}
+.correo .cierre{font-size:12px;color:var(--texto2);font-style:italic}
 .recordatorio{margin:14px 0 0;font-size:13px;color:var(--texto2)}
 
 /* Detalle en ventana (otras pestañas y móvil) */
@@ -181,7 +192,8 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const q = s => esc(JSON.stringify(s));
 const ancho = () => matchMedia('(min-width: 900px)').matches;
 
-const G = { d: null, tab: 'nuevos', sel: null, f: null, editado: false, guardando: false, filtro: 'todo', error: '', foto: {} };
+const G = { d: null, tab: 'nuevos', sel: null, f: null, editado: false, guardando: false, filtro: 'todo', tipo: { nuevos: 'todos', curso: 'todos' }, error: '', foto: {} };
+const TIPOS = [['todos', 'Todos'], ['Reparación', '🛠️ Reparaciones'], ['Limpieza', '🧹 Limpieza'], ['Necesidad', '📅 Necesidades'], ['Mejora', '💡 Mejoras'], ['Retirar', '🚚 Retirar']];
 const TABS = [['nuevos', 'Nuevos'], ['mias', 'Mis gestiones'], ['jesus', 'Jesús'], ['curso', 'En curso']];
 const PRI_COLOR = { '🔴': '#D64550', '🟠': '#E07B2E', '🟡': '#E3A33B', '🔵': '#1A7FB4', '🟢': '#40A028' };
 const TIPO_COLOR = { 'Necesidad': '#1A7FB4', 'Limpieza': '#5BB5D8', 'Mejora': '#9B7BD0', 'Retirar': '#8A97A3' };
@@ -202,7 +214,7 @@ async function cargar(silencioso) {
   if (!silencioso && p.tab && TABS.some(t => t[0] === p.tab)) G.tab = p.tab;
   if (!silencioso && p.id && G.d.items.some(i => i.id === p.id)) { G.sel = p.id; const it = item(p.id); if (!it.nuevo) G.tab = 'curso'; }
   if (G.sel && !item(G.sel)) G.sel = null;
-  if (!G.sel && G.tab === 'nuevos' && ancho()) G.sel = (nuevos()[0] || {}).id || null;
+  if (!G.sel && G.tab === 'nuevos' && ancho()) G.sel = (lista('nuevos')[0] || {}).id || null;
   if (G.sel && !G.f) abrir(G.sel, true);
   // Recarga en segundo plano: si Daiana está escribiendo, solo se actualizan los contadores
   const escribiendo = document.activeElement && document.activeElement.closest && document.activeElement.closest('#det');
@@ -225,7 +237,15 @@ const enCurso = () => G.d.items.filter(i => !i.nuevo).sort(porLimite);
 const FILTROS = [['todo', 'Todo', () => true], ['evaluar', 'Por evaluar · Nivel 3', porEvaluar], ['impresoras', 'Impresoras · Canon', impresora], ['mio', 'Asignado a mí', mio]];
 const misGestiones = () => enCurso().filter(i => porEvaluar(i) || impresora(i) || mio(i));
 const jesus = () => G.d.items.filter(deJesus).sort(porLimite);
-function lista(t) { return t === 'nuevos' ? nuevos() : t === 'mias' ? misGestiones() : t === 'jesus' ? jesus() : enCurso(); }
+function listaSin(t) { return t === 'nuevos' ? nuevos() : t === 'mias' ? misGestiones() : t === 'jesus' ? jesus() : enCurso(); }
+function lista(t) { const l = listaSin(t), f = G.tipo[t]; return f && f !== 'todos' ? l.filter(i => i.tipo === f) : l; }
+// Filtro por tipo (Nuevos y En curso): Reparaciones, Limpieza, Necesidades, Mejoras, Retirar
+function filtroTipos(t) {
+  const l = listaSin(t);
+  return '<div class="tipos" role="group" aria-label="Tipo">' + TIPOS.map(([k, et]) => { const n = k === 'todos' ? l.length : l.filter(i => i.tipo === k).length;
+    return '<button class="' + (G.tipo[t] === k ? 'on' : '') + '" onclick="verTipo(\'' + t + '\',\'' + k + '\')"' + (n || k === 'todos' || G.tipo[t] === k ? '' : ' disabled') + '>' + et + ' <b>' + n + '</b></button>'; }).join('') + '</div>';
+}
+function verTipo(t, k) { G.tipo[t] = k; G.sel = null; G.f = null; if (t === 'nuevos' && ancho() && lista(t)[0]) abrir(lista(t)[0].id, true); render(); }
 
 /* ---------- Fechas ---------- */
 const D = s => s ? new Date(s) : null;
@@ -262,8 +282,8 @@ function render(soloNav) {
   let h = '';
   if (G.tab === 'nuevos') {
     h += '<div class="split"><section class="lista" aria-label="Lista">';
-    h += '<div class="tit"><h1>Nuevos</h1><span>Riesgos primero</span></div>';
-    h += l.length ? l.map(tarjeta).join('') : '<div class="vacio">No hay nada nuevo. 🎉</div>';
+    h += '<div class="tit"><h1>Nuevos</h1><span>Riesgos primero</span></div>' + filtroTipos('nuevos');
+    h += l.length ? l.map(tarjeta).join('') : '<div class="vacio">' + (G.tipo.nuevos === 'todos' ? 'No hay nada nuevo. 🎉' : 'Nada nuevo de este tipo.') + '</div>';
     h += '</section>';
     if (ancho() && l.length) h += `<section class="detalle" aria-label="Detalle" id="det">${G.sel && G.f ? detalle() : ''}</section>`;
     h += '</div>';
@@ -271,6 +291,7 @@ function render(soloNav) {
     const tit = { mias: 'Mis gestiones', jesus: 'Asignado a Jesús', curso: 'En curso' }[G.tab];
     let filas = l;
     h += `<div class="tit"><h1>${tit}</h1><span>Ordenado por fecha límite</span></div>`;
+    if (G.tab === 'curso') h += filtroTipos('curso');
     if (G.tab === 'mias') {
       h += '<div class="filtros" role="group" aria-label="Filtrar">' + FILTROS.map(([k, t, fn]) =>
         `<button class="${G.filtro === k ? 'on' : ''}" onclick="G.filtro='${k}';render()">${t} <b>${l.filter(fn).length}</b></button>`).join('') + '</div>';
@@ -296,7 +317,7 @@ function pintarNav() {
 
 function pintarCapa() {
   const enCapa = G.sel && G.f && !(G.tab === 'nuevos' && ancho());
-  $('#capa').innerHTML = enCapa ? `<div class="capa" onclick="if(event.target===this)cerrar()"><section class="detalle" role="dialog" aria-modal="true" aria-label="Gestionar" id="det">${detalle()}</section></div>` : '';
+  $('#capa').innerHTML = enCapa ? `<div class="capa" onclick="if(event.target===this&&Date.now()-G.abierto>400)cerrar()"><section class="detalle" role="dialog" aria-modal="true" aria-label="Gestionar" id="det">${detalle()}</section></div>` : '';
   document.body.style.overflow = enCapa ? 'hidden' : '';
 }
 
@@ -345,7 +366,7 @@ const pila = n => String(n || '').trim().split(/\s+/)[0];
 
 function abrir(id, sinPintar) {
   const i = item(id); if (!i) return;
-  G.sel = id; G.editado = false; G.error = '';
+  G.sel = id; G.editado = false; G.error = ''; G.abierto = Date.now();
   G.f = { diag: i.diag, estado: i.estado, asignado: i.asignado, nota: i.nota, agendado: i.agendado ? local(i.agendado) : '', completar: false };
   const a = auto(i, G.f); G.f.respuesta = a.texto; G.f.enviar = a.enviar;
   if (!sinPintar) render();
@@ -372,7 +393,7 @@ function detalle() {
   h += `<div class="cab"><button class="foto" onclick="verFoto()" aria-label="Ver foto">${fotoHtml(i)}</button>
     <div class="datos"><div class="meta">${esc(i.id)} · ${esc(i.tipo)}${d ? ' · ' + fCorta(d) + ' ' + fHora(d) : ''}</div>
       <h2>${esc(i.titulo || '(sin descripción)')}</h2><div>${esc(i.lugar)}${i.cat ? ' · ' + esc(i.cat) : ''}</div>
-      <div class="chips">${chips.join('')}</div></div></div>`;
+      <div class="chips">${chips.join('')}</div>${MOVER[i.tipo] ? `<button class="mover" onclick="mover(${q(MOVER[i.tipo])})" ${G.guardando ? 'disabled' : ''}>Pasar a ${esc(PLURAL[MOVER[i.tipo]])}</button>` : ''}</div></div>`;
 
   if (i.tipo === 'Reparación') {
     const niveles = ops(i, 'diag');
@@ -389,11 +410,15 @@ function detalle() {
 
   const notaEt = i.tipo === 'Necesidad' ? 'Materiales / preparación' : 'Nota para ' + (f.asignado ? (f.asignado.toLowerCase() === yo() ? 'mí' : f.asignado) : 'quien lo hace');
   const conNota = G.d.opciones[i.tipo] && G.d.opciones[i.tipo].nota;
-  const resp = `<label class="campo">Respuesta a ${esc(quien || 'quien reportó')} <small>${i.propio ? 'Es un reporte tuyo: no se envía, queda solo en el registro.' : 'Texto automático, podés editarlo'}</small>
-      <textarea class="resp" rows="5" oninput="G.f.respuesta=this.value;G.editado=true">${esc(f.respuesta)}</textarea></label>`;
+  const saludo = quien ? 'Hola ' + quien.charAt(0).toUpperCase() + quien.slice(1).toLowerCase() + ',' : 'Hola,';
+  const resp = `<div class="campo"><label for="fResp">Respuesta a ${esc(quien || 'quien reportó')} <small>${i.propio ? 'Es un reporte tuyo: no se envía, queda solo en el registro.' : G.editado ? 'Texto editado por vos' : 'Texto automático, podés editarlo'}</small></label>
+      <div class="correo"><div class="saludo">${esc(saludo)}</div>
+      <textarea class="resp" id="fResp" rows="6" oninput="G.f.respuesta=this.value;if(!G.editado){const p=this.selectionStart;G.editado=true;repintarDetalle();const t=document.getElementById('fResp');t.focus();t.setSelectionRange(p,p)}">${esc(f.respuesta)}</textarea>
+      <div class="cierre">${f.completar ? '' : 'Gracias por usar el portal de reportes… · '}Firma del colegio</div></div>
+      ${G.editado ? '<button class="mover" onclick="textoAuto()">Volver al texto automático</button>' : ''}</div>`;
   h += conNota ? `<div class="dos"><label class="campo">${esc(notaEt)}<textarea rows="5" oninput="G.f.nota=this.value">${esc(f.nota)}</textarea></label>${resp}</div>` : resp;
 
-  if (!i.nuevo || i.tipo !== 'Reparación') h += `<label class="hecho${f.completar ? ' on' : ''}"><input type="checkbox" ${f.completar ? 'checked' : ''} onchange="poner('completar',this.checked)"> Ya está hecho: marcar Completado${i.tipo === 'Reparación' || i.tipo === 'Limpieza' || i.tipo === 'Necesidad' ? ' y avisar' : ''}</label>`;
+  h += `<label class="hecho${f.completar ? ' on' : ''}"><input type="checkbox" ${f.completar ? 'checked' : ''} onchange="poner('completar',this.checked)"> Ya está hecho: marcar Completado${i.tipo === 'Reparación' || i.tipo === 'Limpieza' || i.tipo === 'Necesidad' ? ' y avisar' : ''}</label>`;
   if (G.error) h += `<div class="err">${esc(G.error)}</div>`;
 
   const nuevo = G.tab === 'nuevos';
@@ -435,7 +460,13 @@ function auto(i, f) {
       'Limpieza': i.tipoLimpieza === 'Pedido especial' ? 'Te confirmamos que tu pedido de limpieza' + sobre + ' ya está hecho. Gracias por ayudarnos a cuidar nuestro espacio.' : '',
       'Necesidad': 'Te confirmamos que tu pedido' + sobre + ' ya está preparado. Cualquier cosa, avísanos.',
     }[i.tipo] || '';
-    return { texto: t, enviar: !!t };
+    if (t) return { texto: t, enviar: true };
+    // La planilla no avisaba en estos casos: el texto queda escrito, pero sin tildar «Enviar»
+    return { texto: {
+      'Limpieza': 'Te confirmamos que tu aviso de limpieza' + sobre + ' ya está resuelto. Gracias por avisarnos.',
+      'Mejora': 'Te contamos que tu propuesta' + sobre + ' ya está hecha. ¡Gracias por la idea!',
+      'Retirar': 'Te confirmamos que ya retiramos lo que pediste de ' + i.lugar + '. Gracias por avisarnos.',
+    }[i.tipo] || '', enviar: false };
   }
   if (i.tipo === 'Reparación' && f.diag !== i.diag) {
     const t = ['',
@@ -455,7 +486,14 @@ function auto(i, f) {
       ? 'Gracias por tu propuesta' + sobre + '. La estudiamos y la aprobamos: la vamos a incluir en la planificación de trabajos. Te avisaremos cuando esté hecha.'
       : 'Gracias por tu propuesta' + sobre + '. La estudiamos con atención y por ahora no vamos a poder llevarla adelante.', enviar: true };
   }
-  return { texto: '', enviar: false };
+  // Sin cambio de estado: un comienzo para escribir (no se envía salvo que se tilde)
+  const tu = { 'Reparación': 'aviso', 'Limpieza': 'aviso de limpieza', 'Necesidad': 'pedido', 'Mejora': 'propuesta', 'Retirar': 'pedido para retirar' }[i.tipo] || 'aviso';
+  return { texto: 'Te escribimos por tu ' + tu + sobre + '. ', enviar: false };
+}
+function textoAuto() {
+  const i = item(G.sel); G.editado = false;
+  const a = auto(i, G.f); G.f.respuesta = a.texto; G.f.enviar = a.enviar && !i.propio;
+  repintarDetalle();
 }
 
 /* ---------- Foto ---------- */
@@ -474,6 +512,31 @@ async function cargarFoto(i) {
 function verFoto() {
   const i = item(G.sel); if (!i) return;
   if (i.fotos) window.open(i.fotos, '_blank', 'noopener');
+}
+
+/* ---------- Pasar de Reparaciones a Mejoras y al revés ---------- */
+const MOVER = { 'Reparación': 'Mejora', 'Mejora': 'Reparación' };
+const PLURAL = { 'Reparación': 'Reparaciones', 'Mejora': 'Mejoras', 'Limpieza': 'Limpieza', 'Necesidad': 'Necesidades', 'Retirar': 'Retirar' };
+async function mover(destino) {
+  const i = item(G.sel);
+  if (!i || G.guardando) return;
+  if (!confirm('¿Pasar «' + i.titulo + '» a ' + PLURAL[destino] + '?\n\nSe copia a esa pestaña (con foto y quién lo reportó). En ' + PLURAL[i.tipo] + ' no se borra: queda oculto y marcado «pasado a ' + PLURAL[destino] + '». No se manda ningún correo.')) return;
+  G.guardando = true; G.error = ''; repintarDetalle();
+  try {
+    await api('moverAviso', i.id, destino);
+    Object.assign(i, { tipo: destino, hoja: PLURAL[destino], diag: '', estado: '', asignado: '', nota: '', prioridad: '', cat: '', titulo: destino === 'Mejora' ? i.titulo : i.que, diagFecha: '', limite: '' });
+    i.nuevo = true;
+    G.guardando = false;
+    toast('Pasado a ' + PLURAL[destino]);
+    if (G.tab !== 'nuevos') { G.tab = 'nuevos'; G.tipo.nuevos = 'todos'; }
+    abrir(i.id);
+    cargar(true);
+  } catch (e) {
+    G.guardando = false;
+    if (e instanceof LoginNeeded) { location.href = './'; return; }
+    G.error = 'No se pudo pasar: ' + (e.message || e);
+    repintarDetalle();
+  }
 }
 
 /* ---------- Guardar ---------- */
@@ -509,7 +572,7 @@ async function guardar() {
     if (f.completar) G.d.items = G.d.items.filter(x => x !== i);
     toast('Guardado' + (r && r.correo ? (i.propio ? ' · quedó en el registro' : ' · correo enviado a ' + pila(i.reporta)) : ''));
     G.guardando = false;
-    if (G.tab === 'nuevos' && sig && item(sig)) abrir(sig); else { G.sel = null; G.f = null; if (G.tab === 'nuevos' && ancho() && nuevos()[0]) abrir(nuevos()[0].id, true); render(); }
+    if (G.tab === 'nuevos' && sig && item(sig)) abrir(sig); else { G.sel = null; G.f = null; if (G.tab === 'nuevos' && ancho() && lista('nuevos')[0]) abrir(lista('nuevos')[0].id, true); render(); }
     cargar(true);
   } catch (e) {
     G.guardando = false;
@@ -526,7 +589,7 @@ function sigueNuevo(i) {
   return vacio(i.estado) && !i.asignado && !i.agendado;
 }
 
-function irA(t) { G.tab = t; G.sel = null; G.f = null; G.error = ''; if (t === 'nuevos' && ancho() && nuevos()[0]) abrir(nuevos()[0].id, true); render(); window.scrollTo(0, 0); }
+function irA(t) { G.tab = t; G.sel = null; G.f = null; G.error = ''; if (t === 'nuevos' && ancho() && lista(t)[0]) abrir(lista(t)[0].id, true); render(); window.scrollTo(0, 0); }
 let tt;
 function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => { el.hidden = true; }, 3500); }
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('.capa')) cerrar(); });
@@ -569,6 +632,7 @@ const MOCK = (() => {
       return espera({ ok: true, correo: !!d.enviar }, 700);
     },
     getFoto: () => espera(''),
+    moverAviso: (id, destino) => { const i = items.find(x => x.id === id); Object.assign(i, { tipo: destino, diag: '', estado: '', asignado: '', nota: '', prioridad: '', cat: '', nuevo: true }); return espera({ ok: true }, 600); },
   };
 })();
 
