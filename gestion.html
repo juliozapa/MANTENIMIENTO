@@ -116,13 +116,29 @@ input[type=datetime-local]{border:1px solid var(--borde);border-radius:10px;padd
 .filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 .filtros button{border:1px solid var(--borde);background:#fff;border-radius:999px;padding:8px 14px;min-height:40px}
 .filtros button.on{border-color:var(--oscuro);background:var(--oscuro);color:#fff;font-weight:600}
+.grupo{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin:22px 2px 8px}
+.grupo h2{margin:0;font-size:16px}
+.grupo span{font-size:13px;color:var(--texto2)}
+.grupo .lleno{color:#B3261E;font-weight:700}
+.cupo{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--texto2)}
+.cupo button{border:1px solid var(--borde);background:#fff;border-radius:999px;min-width:40px;min-height:36px;font-weight:600}
+.cupo button.on{background:var(--oscuro);border-color:var(--oscuro);color:#fff}
+.pos{font-weight:700;color:var(--texto2);width:26px;text-align:right;flex:none}
+.btn.pasar{background:#E8F3E4;border:1px solid #B9DCAE;color:#24631A}
+.fila .acc{display:flex;gap:8px;margin-left:auto;flex:none}
+.ayuda{font-size:13px;color:var(--texto2);margin:0 2px 8px}
 .tabla{background:#fff;border:1px solid var(--borde);border-radius:16px;overflow:hidden}
+.mi{width:56px;height:56px;border-radius:8px;flex:none;background:#EEF1F5;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#A9B4BE;font-size:11px;border:0;padding:0;cursor:pointer}
+.mi img{width:100%;height:100%;object-fit:cover;display:block}
+.item .mi{margin-left:auto}
 .fila{display:flex;gap:16px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--linea);flex-wrap:wrap}
 .fila:last-child{border-bottom:0}
+.lim.rel{background:#EEF0FA;color:#4A4F8A}
 .lim{border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;width:96px;text-align:center;background:var(--gris);color:var(--texto3);flex:none}
 .lim.rj{background:var(--rojo2);color:var(--rojo3)}
 .lim.am{background:var(--ambar2);color:var(--ambar3)}
-.fila .tx{flex:1 1 300px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.fila .cf{flex:1 1 300px;display:flex;gap:12px;align-items:center;min-width:0}
+.fila .tx{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
 .fila .t1{font-weight:600}
 .fila .t2{color:var(--texto2);font-size:13px}
 .tipos{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
@@ -237,6 +253,17 @@ const enCurso = () => G.d.items.filter(i => !i.nuevo).sort(porLimite);
 const FILTROS = [['todo', 'Todo', () => true], ['evaluar', 'Por evaluar · Nivel 3', porEvaluar], ['impresoras', 'Impresoras · Canon', impresora], ['mio', 'Asignado a mí', mio]];
 const misGestiones = () => enCurso().filter(i => porEvaluar(i) || impresora(i) || mio(i));
 const jesus = () => G.d.items.filter(deJesus).sort(porLimite);
+// Cupo de Jesús: «En Proceso» = lo tiene él (Ahora); «Pendiente»/vacío = en espera; «Esperando Materiales/MO» = frenado
+const enProceso = i => i.estado === 'En Proceso';
+const frenado = i => /^esperando/i.test(i.estado);
+const repJ = () => jesus().filter(i => i.tipo === 'Reparación');
+const ahoraJ = () => repJ().filter(enProceso);
+const frenadoJ = () => repJ().filter(frenado);
+const ms = s => s ? new Date(s).getTime() : Infinity;
+const ordenCupo = (a, b) => (riesgo(b) - riesgo(a)) || (ms(a.limite) - ms(b.limite)) || (ms(a.fecha) - ms(b.fecha));
+const esperaJ = () => repJ().filter(i => !enProceso(i) && !frenado(i)).sort(ordenCupo);
+const otrosJ = () => jesus().filter(i => i.tipo !== 'Reparación');
+const cupo = () => G.d.cupo || 8;
 function listaSin(t) { return t === 'nuevos' ? nuevos() : t === 'mias' ? misGestiones() : t === 'jesus' ? jesus() : enCurso(); }
 function lista(t) { const l = listaSin(t), f = G.tipo[t]; return f && f !== 'todos' ? l.filter(i => i.tipo === f) : l; }
 // Filtro por tipo (Nuevos y En curso): Reparaciones, Limpieza, Necesidades, Mejoras, Retirar
@@ -263,7 +290,7 @@ function hace(s) {
 }
 function limite(i) {
   const d = D(i.limite);
-  if (!d) return { t: 'Sin fecha', c: '' };
+  if (!d) return i.relevamiento ? { t: 'Relevamiento', c: 'rel' } : { t: 'Sin fecha', c: '' };
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const dia = new Date(d); dia.setHours(0, 0, 0, 0);
   const n = Math.round((dia - hoy) / 864e5);
@@ -288,24 +315,73 @@ function render(soloNav) {
     if (ancho() && l.length) h += `<section class="detalle" aria-label="Detalle" id="det">${G.sel && G.f ? detalle() : ''}</section>`;
     h += '</div>';
   } else {
-    const tit = { mias: 'Mis gestiones', jesus: 'Asignado a Jesús', curso: 'En curso' }[G.tab];
+    const tit = { mias: 'Mis gestiones', jesus: 'Jesús', curso: 'En curso' }[G.tab];
     let filas = l;
-    h += `<div class="tit"><h1>${tit}</h1><span>Ordenado por fecha límite</span></div>`;
+    h += G.tab === 'jesus' ? `<div class="tit"><h1>${tit}</h1><div class="cupo" role="group" aria-label="Cupo de Jesús">Tope: ${[8, 9, 10].map(n => `<button class="${cupo() === n ? 'on' : ''}" onclick="cambiarCupo(${n})" aria-pressed="${cupo() === n}">${n}</button>`).join('')}</div></div>`
+      : `<div class="tit"><h1>${tit}</h1><span>Ordenado por fecha límite</span></div>`;
     if (G.tab === 'curso') h += filtroTipos('curso');
     if (G.tab === 'mias') {
       h += '<div class="filtros" role="group" aria-label="Filtrar">' + FILTROS.map(([k, t, fn]) =>
         `<button class="${G.filtro === k ? 'on' : ''}" onclick="G.filtro='${k}';render()">${t} <b>${l.filter(fn).length}</b></button>`).join('') + '</div>';
       filas = l.filter(FILTROS.find(f => f[0] === G.filtro)[2]);
     }
-    h += filas.length ? '<div class="tabla">' + filas.map(fila).join('') + '</div>' : '<div class="vacio">Nada por aquí.</div>';
+    if (G.tab === 'jesus') h += pintarJesus();
+    else h += filas.length ? '<div class="tabla">' + filas.map(i => fila(i)).join('') + '</div>' : '<div class="vacio">Nada por aquí.</div>';
     if (G.tab === 'mias') h += '<p class="recordatorio">Recordatorio: si algo queda sin atender más de 24 h, aparece una sola vez en el resumen de la mañana.</p>';
   }
   $('#app').innerHTML = h;
   pintarCapa();
 }
 
+function pintarJesus() {
+  const a = ahoraJ(), e = esperaJ(), fr = frenadoJ(), o = otrosJ(), c = cupo();
+  const tabla = (l, f) => l.length ? '<div class="tabla">' + l.map(f).join('') + '</div>' : '';
+  let h = `<div class="grupo"><h2>Ahora</h2><span class="${a.length >= c ? 'lleno' : ''}">${a.length} de ${c}${a.length >= c ? ' · llegó al tope' : ''}</span></div>`;
+  h += tabla(a, i => fila(i, { devolver: true })) || '<div class="vacio">Jesús no tiene nada en proceso.</div>';
+  h += `<div class="grupo"><h2>En espera</h2><span>${e.length ? e.length + ' · no le llegan hasta que se los pases' : ''}</span></div>`;
+  if (e.length) h += '<p class="ayuda">Nada entra solo: vos elegís cuándo pasarle cada cosa. Orden sugerido: riesgos de seguridad primero, después lo que tiene plazo más cerca.</p>';
+  h += tabla(e, i => fila(i, { pasar: true, aviso: i.diag ? '' : 'Sin diagnóstico' })) || '<div class="vacio">No hay nada en espera.</div>';
+  if (fr.length) h += `<div class="grupo"><h2>Frenado · esperando materiales</h2><span>${fr.length} · no ocupa cupo</span></div>` + tabla(fr, i => fila(i));
+  if (o.length) h += `<div class="grupo"><h2>Pedidos con fecha</h2><span>${o.length} · Necesidades y otros, no ocupan cupo</span></div>` + tabla(o, i => fila(i));
+  return h;
+}
+
+async function cambiarCupo(n) {
+  if (n === cupo()) return;
+  const antes = G.d.cupo; G.d.cupo = n; render();
+  try {
+    const r = await api('cambiarCupo', n);
+    toast('Tope de Jesús: ' + n);
+    cargar(true);
+  } catch (e) {
+    if (e instanceof LoginNeeded) { location.href = './'; return; }
+    G.d.cupo = antes; render(); toast('No se pudo cambiar el cupo: ' + (e.message || e));
+  }
+}
+
+function pasarAJesus(id) {
+  const i = item(id); if (!i) return;
+  if (ahoraJ().length >= cupo() && !confirm('Jesús ya tiene ' + ahoraJ().length + ' cosas (tope ' + cupo() + ').\n\n¿Pasarle «' + i.titulo + '» igual?')) return;
+  return cambiarEstadoJ(i, 'En Proceso', 'Pasado a Jesús: ');
+}
+function devolverAEspera(id) { const i = item(id); if (i) return cambiarEstadoJ(i, 'Pendiente', 'Vuelve a la espera: '); }
+async function cambiarEstadoJ(i, estado, txt) {
+  if (G.guardando) return;
+  const id = i.id;
+  G.guardando = true;
+  try {
+    await api('guardarGestion', id, { estado });
+    i.estado = estado; G.guardando = false;
+    toast(txt + i.titulo); render(); cargar(true);
+  } catch (e) {
+    G.guardando = false;
+    if (e instanceof LoginNeeded) { location.href = './'; return; }
+    toast('No se pudo pasar: ' + (e.message || e));
+  }
+}
+
 function pintarNav() {
-  const n = { nuevos: nuevos().length, mias: misGestiones().length, jesus: jesus().length, curso: enCurso().length };
+  const n = { nuevos: nuevos().length, mias: misGestiones().length, jesus: ahoraJ().length + '/' + cupo() + (esperaJ().length ? ' +' + esperaJ().length : ''), curso: enCurso().length };
   const ini = iniciales(G.d.yo, G.d.email);
   $('#nav').innerHTML = TABS.map(([k, t]) => {
     const on = G.tab === k ? ' on' : '';
@@ -329,15 +405,17 @@ function iniciales(nombre, email) {
 }
 
 const punto = i => i.tipo === 'Reparación' ? (PRI_COLOR[[...i.prioridad][0]] || '#8A97A3') : (TIPO_COLOR[i.tipo] || '#8A97A3');
+const mini = i => `<span class="mi" aria-hidden="true">${i.mini ? `<img src="${esc(i.mini)}" alt="" loading="lazy">` : (i.foto || i.fotos ? 'foto' : '')}</span>`;
 const tituloLista = i => (i.espacio && !/^toda la zona$/i.test(i.espacio) ? i.espacio : i.zona) + ' · ' + (i.cat || i.tipo);
 
 function tarjeta(i) {
-  const tarde = (Date.now() - D(i.fecha)) > 24 * 36e5;
+  const tarde = !i.relevamiento && (Date.now() - D(i.fecha)) > 24 * 36e5;
   return `<button class="item${i.id === G.sel ? ' sel' : ''}" onclick="abrir(${q(i.id)})">
     <span class="pt" style="background:${punto(i)}" aria-hidden="true"></span>
     <span class="tx"><span class="t1">${esc(tituloLista(i))}</span>
       <span class="t2">${esc(i.titulo)}</span>
       <span class="t3${tarde ? ' tarde' : ''}"><b>${esc(i.reporta)}</b> · ${tarde ? 'sin atender ' : ''}${esc(hace(i.fecha))} · ${esc(i.tipo)}</span></span>
+    ${mini(i)}
   </button>`;
 }
 
@@ -350,13 +428,16 @@ function chipEstado(i) {
   return (i.tipo === 'Reparación' ? (i.diag.replace(/\s*\(.*/, '') + (i.estado ? ' · ' + i.estado : '')) : i.estado) || i.tipo;
 }
 
-function fila(i) {
+function fila(i, x) {
+  x = x || {};
   const l = limite(i);
   const sub = [i.lugar, i.asignado ? 'asignado a ' + (mio(i) ? 'mí' : i.asignado) : '', i.nota].filter(Boolean).join(' · ');
-  return `<div class="fila"><span class="lim ${l.c}">${esc(l.t)}</span>
-    <div class="tx"><span class="t1">${esc(i.titulo)}</span><span class="t2">${esc(sub)}</span></div>
-    <span class="chip">${esc(chipEstado(i))}</span>
-    <button class="btn sec" onclick="abrir(${q(i.id)})">Gestionar</button></div>`;
+  return `<div class="fila">${x.pos ? `<span class="pos">${x.pos}º</span>` : ''}<span class="lim ${l.c}">${esc(l.t)}</span>
+    <div class="cf"><button class="mi" onclick="abrir(${q(i.id)})" title="Ver">${i.mini ? `<img src="${esc(i.mini)}" alt="Foto" loading="lazy">` : (i.foto || i.fotos ? 'foto' : '')}</button>
+    <div class="tx"><span class="t1">${esc(i.titulo)}</span><span class="t2">${esc(sub)}</span></div></div>
+    <span class="chip">${esc(x.aviso || chipEstado(i))}</span>
+    <div class="acc">${x.devolver ? `<button class="btn sec" onclick="devolverAEspera(${q(i.id)})" title="Vuelve a la espera">A la espera</button>` : ''}${x.pasar ? `<button class="btn pasar" onclick="pasarAJesus(${q(i.id)})">Pasar a Jesús</button>` : ''}
+    <button class="btn sec" onclick="abrir(${q(i.id)})">Gestionar</button></div></div>`;
 }
 
 /* ---------- Detalle ---------- */
@@ -566,7 +647,8 @@ async function guardar() {
     const r = await api('guardarGestion', i.id, cambios);
     // Se aplica el cambio en pantalla y se recarga en segundo plano
     Object.assign(i, { diag: f.diag, estado: f.estado, asignado: f.asignado, nota: f.nota, agendado: f.agendado ? new Date(f.agendado).toISOString() : '' });
-    if (cambios.diag && nivel(cambios.diag)) { i.diagFecha = new Date().toISOString(); i.limite = new Date(Date.now() + ({ 1: 48, 2: 168, 3: 72 })[nivel(cambios.diag)] * 36e5).toISOString(); }
+    if (cambios.diag && nivel(cambios.diag) !== 1 && i.relevamiento) i.limite = '';
+    if (cambios.diag && nivel(cambios.diag) && (nivel(cambios.diag) === 1 || !i.relevamiento)) { i.diagFecha = new Date().toISOString(); i.limite = new Date(Date.now() + ({ 1: 48, 2: 168, 3: 72 })[nivel(cambios.diag)] * 36e5).toISOString(); }
     if (i.tipo === 'Limpieza') i.limite = i.agendado;
     i.nuevo = sigueNuevo(i);
     if (f.completar) G.d.items = G.d.items.filter(x => x !== i);
@@ -615,6 +697,14 @@ const MOCK = (() => {
     it({ id: 'INC-0149', tipo: 'Mejora', hoja: 'Mejoras', fecha: h(140), email: 'daiana.zamler@ibngabirol.com', reporta: 'Daiana', zona: 'Áreas comunes', espacio: 'Soportal', titulo: 'Pedir presupuesto de sombrillas', que: 'Pedir presupuesto de sombrillas', diag: '🟢 Programar', estado: 'Aprobada', asignado: 'Daiana', nuevo: false, propio: true }),
     it({ id: 'INC-0145', tipo: 'Limpieza', hoja: 'Limpieza', fecha: h(26), email: 'flor@ibngabirol.com', reporta: 'Flor', zona: 'Infantil', espacio: 'Inf. 2', titulo: 'Limpieza a fondo de armarios', que: 'Limpieza a fondo de armarios', tipoLimpieza: 'Pedido especial' }),
   ];
+  const lugares = [['Primaria', '3º EP LAVAN', 'Paredes / suelo / pintura', 'Pintar la pared del fondo', '🔵 Molesta', 1], ['ESO', 'Aula 2º ESO A', 'Mobiliario', 'Silla con la pata floja', '🟡 Puede empeorar / rotura mayor', 1], ['Infantil', 'Inf. 3', 'Puertas / ventanas / persianas', 'La persiana no baja', '🟠 Impide usar el espacio o elemento', 1], ['IB', 'Biblioteca', 'Electricidad / luz', 'Tubo de luz parpadea', '🔵 Molesta', 1], ['Polideportivo', 'Vestuario', 'Fontanería / agua', 'Grifo que gotea', '🟡 Puede empeorar / rotura mayor', 2], ['Primaria', 'Patio', 'Exteriores', 'Banco con un listón roto', '🔴 Riesgo de seguridad', 1], ['ESO', 'Laboratorio ESO', 'Mobiliario', 'Puerta de armario descolgada', '🔵 Molesta', 1], ['Áreas comunes', 'Hall', 'Paredes / suelo / pintura', 'Baldosa suelta en la entrada', '🟠 Impide usar el espacio o elemento', 1], ['IB', 'Aula 1º Bach', 'Puertas / ventanas / persianas', 'Ventana que no cierra', '🟡 Puede empeorar / rotura mayor', 1], ['Infantil', 'Patio Infantil', 'Exteriores', 'Arenero con tablas sueltas', '🟡 Puede empeorar / rotura mayor', 1], ['Primaria', '1º EP', 'Mobiliario', 'Perchero caído', '🔵 Molesta', 1], ['ESO', 'Pasillo ESO', 'Electricidad / luz', 'Enchufe roto', '🟠 Impide usar el espacio o elemento', 1]];
+  lugares.forEach(([zona, espacio, cat, titulo, prioridad, nv], k) => items.push(it({ id: 'INC-01' + (20 + k), tipo: 'Reparación', hoja: 'Reparaciones', fecha: h(100 + k * 9), email: 'flor@ibngabirol.com', reporta: 'Flor', zona, espacio, cat, titulo, que: cat + ' · ' + titulo, prioridad,
+    diag: k === 10 ? '' : k === 9 ? 'Nivel 3 (Estudio 72hs)' : nv === 2 ? 'Nivel 2 (Externo 7 días)' : 'Nivel 1 (Interno 48hs)', estado: k < 6 ? 'En Proceso' : k === 6 ? 'Esperando Materiales/MO' : 'Pendiente', asignado: 'Jesús', nuevo: false, limite: f(k % 5 - 1, 9 + k % 4) })));
+  let cupoM = 8;
+  const corteM = h(60);
+  items.forEach(i => { i.relevamiento = i.fecha < corteM; if (i.relevamiento && i.tipo === 'Reparación' && nivel(i.diag) !== 1) i.limite = ''; });
+  const fx = (c1, c2) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="' + c1 + '"/><circle cx="50" cy="34" r="18" fill="' + c2 + '"/><rect y="56" width="80" height="24" fill="' + c2 + '" opacity=".6"/></svg>');
+  [['INC-0185', '#C9B79C', '#8C6B4A'], ['INC-0184', '#BFD3E0', '#5B7F99'], ['INC-0160', '#D8CBB8', '#7A5E3E'], ['INC-0178', '#E6E1D3', '#B39B5B']].forEach(([id, a, b]) => { const x = items.find(i => i.id === id); if (x) x.mini = fx(a, b); });
   const opciones = {
     'Reparación': { asignado: ['Jesús', 'Soporte Mant.', 'Daiana', 'Jardinero', 'Otro', 'Yerico Garantías'], diag: ['Nivel 1 (Interno 48hs)', 'Nivel 2 (Externo 7 días)', 'Nivel 3 (Estudio 72hs)'], estado: ['Pendiente', 'En Proceso', 'Esperando Materiales/MO'], nota: true, agendado: false },
     'Limpieza': { asignado: ['Eleonora', 'Shirley', 'Maribel', 'Teo', 'Francisca'], diag: [], estado: ['Pendiente', 'Agendado', 'En Proceso'], nota: true, agendado: true },
@@ -624,7 +714,8 @@ const MOCK = (() => {
   };
   const espera = (v, ms) => new Promise(r => setTimeout(() => r(v), ms || 400));
   return {
-    gestionDatos: () => espera({ items: JSON.parse(JSON.stringify(items)), opciones, yo: 'Daiana', email: 'daiana.zamler@ibngabirol.com', hoja: '#', ahora: new Date().toISOString() }),
+    gestionDatos: () => { return espera({ items: JSON.parse(JSON.stringify(items)), opciones, yo: 'Daiana', email: 'daiana.zamler@ibngabirol.com', hoja: '#', ahora: new Date().toISOString(), cupo: cupoM, corte: corteM }); },
+    cambiarCupo: n => { cupoM = n; return espera({ ok: true, cupo: n }); },
     guardarGestion: (id, d) => {
       const i = items.find(x => x.id === id);
       Object.keys(d).forEach(k => { if (k in i) i[k] = d[k]; });
