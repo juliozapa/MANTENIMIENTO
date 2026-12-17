@@ -240,7 +240,7 @@ body.arrastrando main{outline:3px dashed var(--medio);outline-offset:-6px;border
 <input type="file" id="fCam" accept="image/*" capture="environment" onchange="foto(this)">
 <input type="file" id="fGal" accept="image/*" multiple onchange="foto(this)">
 
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -291,7 +291,8 @@ async function arrancar() {
   $('#yo').textContent = 'Hola, ' + u.nombre + ' · ' + (u.area || u.rol);
   const p = params();
   // Accesos: «Panel» (todos los avisos, solo lectura) y «Planilla» (gestión, solo mantenimiento)
-  if (u.vePanel || u.edita) $('#lnkPanel').hidden = false;
+  if (u.edita) { const a = $('#lnkPanel'); a.hidden = false; a.href = 'gestion.html' + (MOCK_MODE ? '?mock=1' : ''); a.textContent = 'Gestionar'; }   // 17/12: mantenimiento gestiona desde gestion.html
+  else if (u.vePanel) $('#lnkPanel').hidden = false;
   if (S.init.hojaPlanilla) { const a = $('#lnkHoja'); a.hidden = false; a.href = S.init.hojaPlanilla; }
   $('#bSalir').hidden = MOCK_MODE;
   barraAvisos();
