@@ -19,11 +19,12 @@ const APP = {
   // Firebase → Cloud Messaging → Certificados push web
   VAPID: 'BCq8c3l5Hfen333bBKermVGK1ss-JKoPWP_ROnoPicVTyUon2SGYbBaHwx3gaGzRNBqYYc30bGgP6zcDMRqC9BA',
   DOMINIO: 'ibngabirol.com',
-  VER: '30',
+  VER: '31',
 };
 
 const MOCK_MODE = !APP.API || /[?&]mock=1/.test(location.search);
 const SKEY = 'mant.sesion';
+const PKEY = 'mant.recoger';   // código para recoger la sesión abierta en la ventanita de Safari (iPhone)
 const store = {
   get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
@@ -44,8 +45,24 @@ async function post_(body) {
   return r.json();
 }
 
+// iPhone, app instalada: el inicio de sesión se hace en una ventanita de Safari que no comparte lo guardado.
+// Al volver a la app, se recoge del servidor la sesión que quedó abierta con nuestro código.
+async function recogerSesion_() {
+  const n = store.get(PKEY);
+  if (!n || store.get(SKEY) || MOCK_MODE) return false;
+  try {
+    const j = await post_({ fn: 'recoger', args: [n] });
+    if (j.ok && j.ok.s) { store.set(SKEY, j.ok.s); store.del(PKEY); return true; }
+  } catch (e) {}
+  return false;
+}
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && store.get(PKEY) && !store.get(SKEY) && await recogerSesion_()) location.reload();
+});
+
 async function api(fn, ...args) {
   if (MOCK_MODE) return MOCK[fn](...args);
+  if (!store.get(SKEY)) await recogerSesion_();
   const s = store.get(SKEY);
   if (!s) throw new LoginNeeded();
   let j;
@@ -65,23 +82,35 @@ function pantallaLogin(el, msg) {
   el.innerHTML = `<div class="login"><div class="top-l"><img src="logo-blanco.png" alt="Colegio Ibn Gabirol"><div class="wordmark"><span class="ibn">IBN</span><span class="gab">GABIROL</span></div></div>
     <h2>Mantenimiento</h2><p>Entra con tu cuenta <b>@${APP.DOMINIO}</b>. Solo hay que hacerlo una vez en este dispositivo.</p>
     <div id="gbtn"></div>${msg ? `<div class="err">${esc(msg)}</div>` : ''}<p class="lema">Excellence since 1965</p></div>`;
+  // App instalada: código secreto que vuelve dentro del token de Google para recoger la sesión (ver recogerSesion_)
+  let nonce;
+  if (standalone()) {
+    nonce = store.get(PKEY);
+    if (!nonce) {
+      const b = new Uint8Array(16); crypto.getRandomValues(b);
+      nonce = (esIOS() ? 'i' : '') + Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+      store.set(PKEY, nonce);
+    }
+  }
   const pintar = () => {
     google.accounts.id.initialize({
       client_id: APP.CLIENT_ID, hd: APP.DOMINIO, auto_select: true, itp_support: true,
       ux_mode: standalone() ? 'redirect' : 'popup',
+      ...(nonce ? { nonce } : {}),
       login_uri: APP.API,
       callback: async r => {
         $('#gbtn').innerHTML = '<p>Comprobando…</p>';
         try {
           const j = await post_({ fn: 'login', args: [r.credential] });
           if (j.error) throw new Error(j.error);
-          store.set(SKEY, j.ok.s);
+          store.set(SKEY, j.ok.s); store.del(PKEY);
           location.reload();
         } catch (e) { pantallaLogin(el, e.message); }
       },
     });
     google.accounts.id.renderButton($('#gbtn'), { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with', locale: 'es', width: 280 });
   };
+  if (standalone() && esIOS()) $('#gbtn').insertAdjacentHTML('afterend', '<p style="font-size:14px;opacity:.85">En el iPhone se abre una ventanita de Google: elegí tu cuenta y después tocá «OK» o «Listo» arriba para volver.</p>');
   if (window.google && google.accounts) return pintar();
   const sc = document.createElement('script');
   sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.onload = pintar;
