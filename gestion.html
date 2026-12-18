@@ -251,14 +251,18 @@ function nuevos() {
 const porLimite = (a, b) => (a.limite ? 0 : 1) - (b.limite ? 0 : 1) || String(a.limite).localeCompare(String(b.limite)) || String(a.fecha).localeCompare(String(b.fecha));
 const enCurso = () => G.d.items.filter(i => !i.nuevo).sort(porLimite);
 const FILTROS = [['todo', 'Todo', () => true], ['evaluar', 'Por evaluar · Nivel 3', porEvaluar], ['impresoras', 'Impresoras · Canon', impresora], ['mio', 'Asignado a mí', mio],
-  ['hechoJ', 'Completado por Jesús', i => hechoJ(i)], ['verJ', 'Ver con Jesús', i => verJ(i)]];
-const misGestiones = () => enCurso().filter(i => porEvaluar(i) || impresora(i) || mio(i) || hechoJ(i) || verJ(i));
+  ['hechoJ', 'Completado por Jesús', i => hechoJ(i)], ['verJ', 'Ver con Jesús', i => verJ(i)], ['pasadoJ', 'Pasado por Jesús', i => pasadoJ(i)]];
+const misGestiones = () => enCurso().filter(i => porEvaluar(i) || impresora(i) || mio(i) || hechoJ(i) || verJ(i) || pasadoJ(i));
 const jesus = () => G.d.items.filter(deJesus).sort(porLimite);
 // Cupo de Jesús: «En Proceso» = lo tiene él (Ahora); «Pendiente»/vacío = en espera; «Esperando Materiales/MO» = frenado
 const enProceso = i => i.estado === 'En Proceso';
 const hechoJ = i => i.estado === 'Hecho (a validar)';   // Jesús tocó «✓ Hecho» en Mis tareas
 const verJ = i => i.estado === 'Ver con Daiana';        // Jesús tocó «Ver juntos»
 const frenado = i => /^esperando/i.test(i.estado);
+// Jesús tocó «Pasar a…» (electricista, fontanero, soporte): sigue acá mientras esté esperando y la última nota sea la suya
+const ultimaNota = i => String(i.nota || '').trim().split('\n').pop();
+const pasadoJ = i => !deJesus(i) && frenado(i) && /^Jes[uú]s .*?: → pasó a /.test(ultimaNota(i));
+const pasadosJ = () => G.d.items.filter(pasadoJ).sort(porLimite);
 const repJ = () => jesus().filter(i => i.tipo === 'Reparación');
 const ahoraJ = () => repJ().filter(enProceso);
 const frenadoJ = () => repJ().filter(frenado);
@@ -339,11 +343,12 @@ function render(soloNav) {
 }
 
 function pintarJesus() {
-  const a = ahoraJ(), e = esperaJ(), fr = frenadoJ(), o = otrosJ(), c = cupo(), hv = validarJ(), vj = verJuntosJ();
+  const a = ahoraJ(), e = esperaJ(), fr = frenadoJ(), o = otrosJ(), c = cupo(), hv = validarJ(), vj = verJuntosJ(), pj = pasadosJ();
   const tabla = (l, f) => l.length ? '<div class="tabla">' + l.map(f).join('') + '</div>' : '';
   let h = '';
   if (hv.length) h += `<div class="grupo"><h2>✓ Hecho por Jesús · a validar</h2><span>${hv.length} · abrilo para cerrar y avisar</span></div>` + tabla(hv, i => fila(i));
   if (vj.length) h += `<div class="grupo"><h2>Ver juntos</h2><span>${vj.length} · Jesús quiere verlo con vos</span></div>` + tabla(vj, i => fila(i));
+  if (pj.length) h += `<div class="grupo"><h2>↪ Pasado por Jesús</h2><span>${pj.length} · hay que coordinarlo</span></div>` + tabla(pj, i => fila(i));
   h += `<div class="grupo"><h2>Ahora</h2><span class="${a.length >= c ? 'lleno' : ''}">${a.length} de ${c}${a.length >= c ? ' · llegó al tope' : ''}</span></div>`;
   h += tabla(a, i => fila(i, { devolver: true })) || '<div class="vacio">Jesús no tiene nada en proceso.</div>';
   h += `<div class="grupo"><h2>En espera</h2><span>${e.length ? e.length + ' · no le llegan hasta que se los pases' : ''}</span></div>`;
@@ -433,6 +438,7 @@ function chipEstado(i) {
     if (impresora(i)) return 'Canon';
     if (hechoJ(i)) return '✓ Hecho por Jesús';
     if (verJ(i)) return 'Ver con Jesús';
+    if (pasadoJ(i)) return '↪ Pasado por Jesús';
     if (mio(i)) return 'Asignado a mí';
   }
   return (i.tipo === 'Reparación' ? (i.diag.replace(/\s*\(.*/, '') + (i.estado ? ' · ' + i.estado : '')) : i.estado) || i.tipo;
@@ -714,13 +720,14 @@ const MOCK = (() => {
   const lugares = [['Primaria', '3º EP LAVAN', 'Paredes / suelo / pintura', 'Pintar la pared del fondo', '🔵 Molesta', 1], ['ESO', 'Aula 2º ESO A', 'Mobiliario', 'Silla con la pata floja', '🟡 Puede empeorar / rotura mayor', 1], ['Infantil', 'Inf. 3', 'Puertas / ventanas / persianas', 'La persiana no baja', '🟠 Impide usar el espacio o elemento', 1], ['IB', 'Biblioteca', 'Electricidad / luz', 'Tubo de luz parpadea', '🔵 Molesta', 1], ['Polideportivo', 'Vestuario', 'Fontanería / agua', 'Grifo que gotea', '🟡 Puede empeorar / rotura mayor', 2], ['Primaria', 'Patio', 'Exteriores', 'Banco con un listón roto', '🔴 Riesgo de seguridad', 1], ['ESO', 'Laboratorio ESO', 'Mobiliario', 'Puerta de armario descolgada', '🔵 Molesta', 1], ['Áreas comunes', 'Hall', 'Paredes / suelo / pintura', 'Baldosa suelta en la entrada', '🟠 Impide usar el espacio o elemento', 1], ['IB', 'Aula 1º Bach', 'Puertas / ventanas / persianas', 'Ventana que no cierra', '🟡 Puede empeorar / rotura mayor', 1], ['Infantil', 'Patio Infantil', 'Exteriores', 'Arenero con tablas sueltas', '🟡 Puede empeorar / rotura mayor', 1], ['Primaria', '1º EP', 'Mobiliario', 'Perchero caído', '🔵 Molesta', 1], ['ESO', 'Pasillo ESO', 'Electricidad / luz', 'Enchufe roto', '🟠 Impide usar el espacio o elemento', 1]];
   lugares.forEach(([zona, espacio, cat, titulo, prioridad, nv], k) => items.push(it({ id: 'INC-01' + (20 + k), tipo: 'Reparación', hoja: 'Reparaciones', fecha: h(100 + k * 9), email: 'flor@ibngabirol.com', reporta: 'Flor', zona, espacio, cat, titulo, que: cat + ' · ' + titulo, prioridad,
     diag: k === 10 ? '' : k === 9 ? 'Nivel 3 (Estudio 72hs)' : nv === 2 ? 'Nivel 2 (Externo 7 días)' : 'Nivel 1 (Interno 48hs)', estado: k === 0 ? 'Hecho (a validar)' : k === 1 ? 'Ver con Daiana' : k < 6 ? 'En Proceso' : k === 6 ? 'Esperando Materiales/MO' : 'Pendiente', nota: k === 0 ? 'Jesús miércoles 17/12 10:20: ✓ hecho · quedó pintada · foto: https://drive.google.com/open?id=ejemplo' : k === 1 ? 'Jesús miércoles 17/12 09:05: ver juntos · ¿la cambiamos o la pegamos?' : '', asignado: 'Jesús', nuevo: false, limite: f(k % 5 - 1, 9 + k % 4) })));
+  items.push(it({ id: 'INC-0140', tipo: 'Reparación', hoja: 'Reparaciones', fecha: h(60), email: 'flor@ibngabirol.com', reporta: 'Flor', zona: 'ESO', espacio: 'Laboratorio', cat: 'Electricidad / luces / enchufes', titulo: 'Salta la luz al enchufar la estufa', que: 'Electricidad / luces / enchufes · Salta la luz al enchufar la estufa', prioridad: '🟠 Impide usar el espacio o elemento', diag: 'Nivel 1 (Interno 48hs)', estado: 'Esperando Materiales/MO', asignado: 'Electricista', nuevo: false, nota: 'Jesús jueves 18/12 09:40: → pasó a Electricista · salta el diferencial, es del cuadro', limite: f(1, 12) }));
   let cupoM = 8;
   const corteM = h(60);
   items.forEach(i => { i.relevamiento = i.fecha < corteM; if (i.relevamiento && i.tipo === 'Reparación' && nivel(i.diag) !== 1) i.limite = ''; });
   const fx = (c1, c2) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="' + c1 + '"/><circle cx="50" cy="34" r="18" fill="' + c2 + '"/><rect y="56" width="80" height="24" fill="' + c2 + '" opacity=".6"/></svg>');
   [['INC-0185', '#C9B79C', '#8C6B4A'], ['INC-0184', '#BFD3E0', '#5B7F99'], ['INC-0160', '#D8CBB8', '#7A5E3E'], ['INC-0178', '#E6E1D3', '#B39B5B']].forEach(([id, a, b]) => { const x = items.find(i => i.id === id); if (x) x.mini = fx(a, b); });
   const opciones = {
-    'Reparación': { asignado: ['Jesús', 'Soporte Mant.', 'Daiana', 'Jardinero', 'Otro', 'Yerico Garantías'], diag: ['Nivel 1 (Interno 48hs)', 'Nivel 2 (Externo 7 días)', 'Nivel 3 (Estudio 72hs)'], estado: ['Pendiente', 'En Proceso', 'Esperando Materiales/MO', 'Hecho (a validar)', 'Ver con Daiana'], nota: true, agendado: false },
+    'Reparación': { asignado: ['Jesús', 'Soporte Mant.', 'Daiana', 'Jardinero', 'Otro', 'Yerico Garantías', 'Electricista', 'Fontanero'], diag: ['Nivel 1 (Interno 48hs)', 'Nivel 2 (Externo 7 días)', 'Nivel 3 (Estudio 72hs)'], estado: ['Pendiente', 'En Proceso', 'Esperando Materiales/MO', 'Hecho (a validar)', 'Ver con Daiana'], nota: true, agendado: false },
     'Limpieza': { asignado: ['Eleonora', 'Shirley', 'Maribel', 'Teo', 'Francisca'], diag: [], estado: ['Pendiente', 'Agendado', 'En Proceso'], nota: true, agendado: true },
     'Necesidad': { asignado: ['Jesús', 'Yerico', 'Daiana', 'Limpieza', 'Otro'], diag: [], estado: ['Pendiente', 'Agendado', 'Preparado'], nota: true, agendado: false },
     'Mejora': { asignado: ['Jesús', 'Yerico', 'Daiana', 'Jardinero', 'Otro'], diag: ['🟢 Programar', '🟡 Evaluar', '⚪ Aparcar'], estado: ['Pendiente', 'En consulta', 'Aprobada', 'En proceso', 'Descartada'], nota: false, agendado: false },

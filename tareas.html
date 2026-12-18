@@ -57,6 +57,10 @@ h1{font-size:24px;margin:0 0 2px}
 .btn.ok:active{background:var(--verde)}
 .btn.sec{background:#fff;border:2px solid var(--borde);color:var(--texto)}
 .btn:disabled{opacity:.55}
+.pasar{background:none;border:0;color:var(--medio);font-weight:600;font-size:16px;padding:8px 0 0;text-align:center}
+.quien{display:grid;gap:8px}
+.quien button{border:2px solid var(--borde);background:#fff;border-radius:14px;min-height:56px;font-weight:600;font-size:18px;text-align:left;padding:0 16px}
+.quien button.on{border-color:var(--medio);background:#E3F3FB;color:var(--oscuro)}
 /* Hoja inferior (Hecho / Ver juntos) */
 .capa{position:fixed;inset:0;z-index:40;background:rgba(16,24,40,.5);display:flex;align-items:flex-end;justify-content:center}
 .hoja{background:#fff;width:100%;max-width:640px;border-radius:22px 22px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;max-height:92vh;overflow:auto}
@@ -147,6 +151,7 @@ function tarjeta(i) {
         <button class="btn ok" onclick="abrirHecho(${q(i.id)})">✓ Hecho</button>
         <button class="btn sec" onclick="abrirVer(${q(i.id)})">Ver juntos</button>
       </div>
+      ${i.tipo === 'Reparación' && (T.d.pasar || []).length ? `<button class="pasar" onclick="abrirPasar(${q(i.id)})">↪ Pasar a otra persona</button>` : ''}
     </div>
   </article>`;
 }
@@ -164,6 +169,7 @@ async function cargarFoto(i) {
 const item = id => T.d.items.find(i => i.id === id);
 function abrirHecho(id) { T.hoja = { id, tipo: 'hecho', texto: '', foto: '' }; pintarHoja(); }
 function abrirVer(id) { T.hoja = { id, tipo: 'ver', texto: '', foto: '' }; pintarHoja(); }
+function abrirPasar(id) { T.hoja = { id, tipo: 'pasar', texto: '', foto: '', a: '' }; pintarHoja(); }
 function cerrarHoja() { if (T.enviando) return; T.hoja = null; pintarHoja(); }
 
 function pintarHoja() {
@@ -172,6 +178,7 @@ function pintarHoja() {
   if (!s) { el.innerHTML = ''; return; }
   const i = item(s.id); if (!i) { T.hoja = null; el.innerHTML = ''; return; }
   const hecho = s.tipo === 'hecho';
+  if (s.tipo === 'pasar') return pintarPasar(el, s, i);
   el.innerHTML = `<div class="capa" onclick="if(event.target===this)cerrarHoja()"><div class="hoja" role="dialog" aria-modal="true" aria-label="${hecho ? 'Marcar como hecho' : 'Ver juntos'}">
     <h3>${hecho ? '✓ ¿Terminaste?' : 'Ver juntos'}</h3>
     <p><b>${esc(i.titulo)}</b> · ${esc(i.lugar)}</p>
@@ -187,6 +194,22 @@ function pintarHoja() {
     </div>
   </div></div>`;
   if (!hecho && !s.texto) setTimeout(() => { const t = $('#hTexto'); if (t) t.focus(); }, 50);
+}
+
+function pintarPasar(el, s, i) {
+  el.innerHTML = `<div class="capa" onclick="if(event.target===this)cerrarHoja()"><div class="hoja" role="dialog" aria-modal="true" aria-label="Pasar a otro">
+    <h3>↪ Pasar a otro</h3>
+    <p><b>${esc(i.titulo)}</b> · ${esc(i.lugar)}</p>
+    <p>Sale de tu lista y Daiana lo coordina.</p>
+    <div class="quien" role="radiogroup" aria-label="¿A quién?">${(T.d.pasar || []).map(a => `<button role="radio" aria-checked="${s.a === a}" class="${s.a === a ? 'on' : ''}" onclick="T.hoja.a=${q(a)};T.hoja.error='';pintarHoja()">${esc(a)}</button>`).join('')}</div>
+    <label class="t" for="hTexto">¿Por qué? <span style="font-weight:400;color:var(--texto2)">(opcional)</span></label>
+    <textarea id="hTexto" maxlength="300" placeholder="Ej.: salta el diferencial, es del cuadro eléctrico" oninput="T.hoja.texto=this.value">${esc(s.texto)}</textarea>
+    ${s.error ? `<div class="aviso">${esc(s.error)}</div>` : ''}
+    <div class="acciones">
+      <button class="btn sec" onclick="cerrarHoja()" ${T.enviando ? 'disabled' : ''}>Cancelar</button>
+      <button class="btn ok" onclick="enviarHoja()" ${T.enviando ? 'disabled' : ''}>${T.enviando ? 'Guardando…' : s.a ? 'Pasar a ' + esc(s.a) : 'Pasar'}</button>
+    </div>
+  </div></div>`;
 }
 
 async function fotoElegida(input) {
@@ -210,15 +233,17 @@ async function enviarHoja() {
   const s = T.hoja; if (!s || T.enviando) return;
   const texto = String(s.texto || '').trim();
   if (s.tipo === 'ver' && !texto) { s.error = 'Escribí en una línea qué querés ver.'; return pintarHoja(); }
+  if (s.tipo === 'pasar' && !s.a) { s.error = 'Elegí a quién se lo pasás.'; return pintarHoja(); }
   T.enviando = true; s.error = ''; pintarHoja();
   try {
     if (s.tipo === 'hecho') await api('tareaHecha', s.id, { texto, foto: s.foto });
+    else if (s.tipo === 'pasar') await api('tareaPasar', s.id, { a: s.a, texto });
     else await api('tareaVerJuntos', s.id, texto);
     const i = item(s.id);
-    if (s.tipo === 'hecho') T.d.items = T.d.items.filter(x => x !== i);
+    if (s.tipo === 'hecho' || s.tipo === 'pasar') T.d.items = T.d.items.filter(x => x !== i);
     else { i.verJuntos = true; i.nota = (i.nota ? i.nota + '\n' : '') + 'Ver juntos · ' + texto; }
     T.enviando = false; T.hoja = null; pintarHoja(); render();
-    toast(s.tipo === 'hecho' ? '¡Bien! Daiana lo va a revisar.' : 'Listo, Daiana lo va a ver.');
+    toast(s.tipo === 'hecho' ? '¡Bien! Daiana lo va a revisar.' : s.tipo === 'pasar' ? 'Listo, pasado a ' + s.a + '. Daiana lo coordina.' : 'Listo, Daiana lo va a ver.');
   } catch (e) {
     T.enviando = false;
     if (e instanceof LoginNeeded) { location.href = './'; return; }
@@ -244,10 +269,11 @@ const MOCK = (() => {
   ].map(i => Object.assign({ foto: '', fecha: f(-5), estado: 'En Proceso', verJuntos: false }, i));
   const espera = (v, ms) => new Promise(r => setTimeout(() => r(v), ms || 400));
   return {
-    misTareas: () => espera({ items: JSON.parse(JSON.stringify(items)), yo: 'Jesús Hernando', ahora: new Date().toISOString() }),
+    misTareas: () => espera({ items: JSON.parse(JSON.stringify(items)), yo: 'Jesús Hernando', ahora: new Date().toISOString(), pasar: ['Soporte Mant.', 'Electricista', 'Fontanero'] }),
     getFoto: () => espera(''),
     tareaHecha: id => { items.splice(items.findIndex(i => i.id === id), 1); return espera({ ok: true }, 800); },
     tareaVerJuntos: id => { items.find(i => i.id === id).verJuntos = true; return espera({ ok: true }, 600); },
+    tareaPasar: id => { items.splice(items.findIndex(i => i.id === id), 1); return espera({ ok: true }, 700); },
   };
 })();
 
