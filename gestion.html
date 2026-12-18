@@ -187,6 +187,18 @@ input[type=datetime-local]{border:1px solid var(--borde);border-radius:10px;padd
   .detalle .pills.asig{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .detalle .pills.asig .pill{border-radius:12px;min-height:48px}
 }
+/* Lista de compras */
+.compras{max-width:720px}
+.alta{display:grid;grid-template-columns:1fr 140px auto;gap:8px;margin-bottom:16px}
+.alta input{border:1px solid var(--borde);border-radius:10px;padding:10px 12px;min-height:44px;font:inherit}
+.compra{display:flex;gap:12px;align-items:flex-start;background:#fff;border:1px solid var(--borde);border-radius:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+.compra input{width:20px;height:20px;flex:none;margin:2px 0 0;accent-color:var(--vivo)}
+.compra .tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.compra .q{font-weight:600;overflow-wrap:anywhere}
+.compra small{color:var(--texto2);font-size:13px;overflow-wrap:anywhere}
+.compra.ok .q{text-decoration:line-through;color:var(--texto2)}
+.compra.ok{background:var(--fondo)}
+@media (max-width:600px){.alta{grid-template-columns:1fr 90px}.alta .btn{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -210,14 +222,19 @@ const ancho = () => matchMedia('(min-width: 900px)').matches;
 
 const G = { d: null, tab: 'nuevos', sel: null, f: null, editado: false, guardando: false, filtro: 'todo', tipo: { nuevos: 'todos', curso: 'todos' }, error: '', foto: {} };
 const TIPOS = [['todos', 'Todos'], ['Reparación', '🛠️ Reparaciones'], ['Limpieza', '🧹 Limpieza'], ['Necesidad', '📅 Necesidades'], ['Mejora', '💡 Mejoras'], ['Retirar', '🚚 Retirar']];
-const TABS = [['nuevos', 'Nuevos'], ['mias', 'Mis gestiones'], ['jesus', 'Jesús'], ['curso', 'En curso']];
+const TABS = [['nuevos', 'Nuevos'], ['mias', 'Mis gestiones'], ['jesus', 'Jesús'], ['curso', 'En curso'], ['compras', '🛒 Compras']];
 const PRI_COLOR = { '🔴': '#D64550', '🟠': '#E07B2E', '🟡': '#E3A33B', '🔵': '#1A7FB4', '🟢': '#40A028' };
 const TIPO_COLOR = { 'Necesidad': '#1A7FB4', 'Limpieza': '#5BB5D8', 'Mejora': '#9B7BD0', 'Retirar': '#8A97A3' };
 const NIVEL_SUB = { 1: 'Interno · 48 h', 2: 'Externo · 7 días', 3: 'Por evaluar · 72 h · pasa a Mis gestiones' };
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
 /* ---------- Arranque ---------- */
+async function cargarCompras() {
+  try { G.c = await api('comprasDatos'); if (G.d) render(G.tab !== 'compras'); }
+  catch (e) { if (!(e instanceof LoginNeeded)) console.warn('Compras:', e.message || e); }
+}
 async function cargar(silencioso) {
+  cargarCompras();
   try {
     G.d = await api('gestionDatos');
     G.error = '';
@@ -323,6 +340,8 @@ function render(soloNav) {
     h += '</section>';
     if (ancho() && l.length) h += `<section class="detalle" aria-label="Detalle" id="det">${G.sel && G.f ? detalle() : ''}</section>`;
     h += '</div>';
+  } else if (G.tab === 'compras') {
+    h += pintarCompras();
   } else {
     const tit = { mias: 'Mis gestiones', jesus: 'Jesús', curso: 'En curso' }[G.tab];
     let filas = l;
@@ -354,7 +373,7 @@ function pintarJesus() {
   h += `<div class="grupo"><h2>En espera</h2><span>${e.length ? e.length + ' · no le llegan hasta que se los pases' : ''}</span></div>`;
   if (e.length) h += '<p class="ayuda">Nada entra solo: vos elegís cuándo pasarle cada cosa. Orden sugerido: riesgos de seguridad primero, después lo que tiene plazo más cerca.</p>';
   h += tabla(e, i => fila(i, { pasar: true, aviso: i.diag ? '' : 'Sin diagnóstico' })) || '<div class="vacio">No hay nada en espera.</div>';
-  if (fr.length) h += `<div class="grupo"><h2>Frenado · esperando materiales</h2><span>${fr.length} · no ocupa cupo</span></div>` + tabla(fr, i => fila(i));
+  if (fr.length) h += `<div class="grupo"><h2>Frenado · esperando materiales</h2><span>${fr.length} · no ocupa cupo · cuando llegue, tocá «Llegó el material»</span></div>` + tabla(fr, i => fila(i, { llego: true }));
   if (o.length) h += `<div class="grupo"><h2>Pedidos con fecha</h2><span>${o.length} · Necesidades y otros, no ocupan cupo</span></div>` + tabla(o, i => fila(i));
   return h;
 }
@@ -377,6 +396,7 @@ function pasarAJesus(id) {
   if (ahoraJ().length >= cupo() && !confirm('Jesús ya tiene ' + ahoraJ().length + ' cosas (tope ' + cupo() + ').\n\n¿Pasarle «' + i.titulo + '» igual?')) return;
   return cambiarEstadoJ(i, 'En Proceso', 'Pasado a Jesús: ');
 }
+function llegoMaterial(id) { const i = item(id); if (i) return cambiarEstadoJ(i, 'En Proceso', 'Vuelve a Jesús: '); }
 function devolverAEspera(id) { const i = item(id); if (i) return cambiarEstadoJ(i, 'Pendiente', 'Vuelve a la espera: '); }
 async function cambiarEstadoJ(i, estado, txt) {
   if (G.guardando) return;
@@ -394,7 +414,7 @@ async function cambiarEstadoJ(i, estado, txt) {
 }
 
 function pintarNav() {
-  const n = { nuevos: nuevos().length, mias: misGestiones().length, jesus: ahoraJ().length + '/' + cupo() + (esperaJ().length ? ' +' + esperaJ().length : ''), curso: enCurso().length };
+  const n = { nuevos: nuevos().length, mias: misGestiones().length, jesus: ahoraJ().length + '/' + cupo() + (esperaJ().length ? ' +' + esperaJ().length : ''), curso: enCurso().length, compras: G.c ? G.c.items.filter(c => !c.comprado).length : '' };
   const ini = iniciales(G.d.yo, G.d.email);
   $('#nav').innerHTML = TABS.map(([k, t]) => {
     const on = G.tab === k ? ' on' : '';
@@ -408,6 +428,38 @@ function pintarCapa() {
   const enCapa = G.sel && G.f && !(G.tab === 'nuevos' && ancho());
   $('#capa').innerHTML = enCapa ? `<div class="capa" onclick="if(event.target===this&&Date.now()-G.abierto>400)cerrar()"><section class="detalle" role="dialog" aria-modal="true" aria-label="Gestionar" id="det">${detalle()}</section></div>` : '';
   document.body.style.overflow = enCapa ? 'hidden' : '';
+}
+
+/* ---------- Lista de compras (compartida con Jesús) ---------- */
+const fDia = s => { const d = new Date(s); return dd(d.getDate()) + '/' + dd(d.getMonth() + 1); };
+function filaCompra(c) {
+  const det = [c.cant, c.para, c.comprado ? 'compró ' + c.compro + ' el ' + fDia(c.fechaCompra) : 'pidió ' + c.pidio + (c.fecha ? ' el ' + fDia(c.fecha) : '')].filter(Boolean).join(' · ');
+  return `<label class="compra${c.comprado ? ' ok' : ''}"><input type="checkbox" ${c.comprado ? 'checked' : ''} onchange="marcarCompra(${q(c.id)}, this.checked)"><span class="tx"><span class="q">${esc(c.que)}</span><small>${esc(det)}</small></span></label>`;
+}
+function pintarCompras() {
+  let h = '<div class="compras"><div class="tit"><h1>Lista de compras</h1><span>Compartida con Jesús · tildá lo que ya está comprado</span></div>';
+  h += '<form class="alta" onsubmit="agregarCompra(event)"><input id="cQue" maxlength="200" placeholder="¿Qué hay que comprar?" autocomplete="off" aria-label="Qué hay que comprar"><input id="cCant" maxlength="40" placeholder="Cuánto" autocomplete="off" aria-label="Cuánto"><button class="btn" type="submit">+ Agregar</button></form>';
+  if (!G.c) return h + '<div class="cargando">Cargando la lista…</div></div>';
+  const pend = G.c.items.filter(c => !c.comprado).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  const ok = G.c.items.filter(c => c.comprado).sort((a, b) => String(b.fechaCompra).localeCompare(String(a.fechaCompra)));
+  h += pend.length ? pend.map(filaCompra).join('') : '<div class="vacio">No falta comprar nada. 🎉</div>';
+  if (ok.length) h += '<div class="grupo"><h2>Comprado</h2><span>últimos 14 días · queda todo en la pestaña «Compras» de la planilla</span></div>' + ok.map(filaCompra).join('');
+  return h + '</div>';
+}
+async function agregarCompra(ev) {
+  ev.preventDefault();
+  const que = $('#cQue').value.trim(), cant = $('#cCant').value.trim();
+  if (!que) { toast('Escribí qué hay que comprar.'); $('#cQue').focus(); return; }
+  if (G.guardando) return;
+  G.guardando = true;
+  try { G.c = await api('comprasAgregar', { que, cant }); G.guardando = false; render(); toast('Agregado: ' + que); const x = $('#cQue'); if (x) x.focus(); }
+  catch (e) { G.guardando = false; if (e instanceof LoginNeeded) { location.href = './'; return; } toast('No se pudo agregar: ' + (e.message || e)); }
+}
+async function marcarCompra(id, ok) {
+  const c = G.c.items.find(x => x.id === id); if (!c) return;
+  c.comprado = ok; c.compro = pila(G.d.yo); c.fechaCompra = new Date().toISOString(); render();
+  try { G.c = await api('comprasMarcar', id, ok); render(); }
+  catch (e) { c.comprado = !ok; render(); if (e instanceof LoginNeeded) { location.href = './'; return; } toast('No se pudo guardar: ' + (e.message || e)); }
 }
 
 function iniciales(nombre, email) {
@@ -454,7 +506,7 @@ function fila(i, x) {
     <div class="cf"><button class="mi" onclick="abrir(${q(i.id)})" title="Ver">${i.mini ? `<img src="${esc(i.mini)}" alt="Foto" loading="lazy">` : (i.foto || i.fotos ? 'foto' : '')}</button>
     <div class="tx"><span class="t1">${esc(i.titulo)}</span><span class="t2">${esc(sub)}</span></div></div>
     <span class="chip">${esc(x.aviso || chipEstado(i))}</span>
-    <div class="acc">${x.devolver ? `<button class="btn sec" onclick="devolverAEspera(${q(i.id)})" title="Vuelve a la espera">A la espera</button>` : ''}${x.pasar ? `<button class="btn pasar" onclick="pasarAJesus(${q(i.id)})">Pasar a Jesús</button>` : ''}
+    <div class="acc">${x.devolver ? `<button class="btn sec" onclick="devolverAEspera(${q(i.id)})" title="Vuelve a la espera">A la espera</button>` : ''}${x.pasar ? `<button class="btn pasar" onclick="pasarAJesus(${q(i.id)})">Pasar a Jesús</button>` : ''}${x.llego ? `<button class="btn pasar" onclick="llegoMaterial(${q(i.id)})" title="Vuelve a Ahora de Jesús">Llegó el material</button>` : ''}
     <button class="btn sec" onclick="abrir(${q(i.id)})">Gestionar</button></div></div>`;
 }
 
@@ -734,6 +786,11 @@ const MOCK = (() => {
     'Retirar': { asignado: [], diag: [], estado: [], nota: false, agendado: false },
   };
   const espera = (v, ms) => new Promise(r => setTimeout(() => r(v), ms || 400));
+  const compras = [
+    { id: 'C-1', fecha: h(20), que: 'Silicona transparente', cant: '2 tubos', para: '', pidio: 'Daiana', comprado: false },
+    { id: 'C-2', fecha: h(44), que: 'Bombillas LED E27', cant: '6', para: 'INC-0126 · La persiana no baja · Inf. 3 (Infantil)', pidio: 'Jesús', comprado: false },
+    { id: 'C-3', fecha: h(90), que: 'Tornillos 4x40', cant: '1 caja', para: '', pidio: 'Jesús', comprado: true, compro: 'Daiana', fechaCompra: h(20) },
+  ];
   return {
     gestionDatos: () => { return espera({ items: JSON.parse(JSON.stringify(items)), opciones, yo: 'Daiana', email: 'daiana.zamler@ibngabirol.com', hoja: '#', ahora: new Date().toISOString(), cupo: cupoM, corte: corteM }); },
     cambiarCupo: n => { cupoM = n; return espera({ ok: true, cupo: n }); },
@@ -743,6 +800,9 @@ const MOCK = (() => {
       if (d.completar) items.splice(items.indexOf(i), 1); else i.nuevo = sigueNuevo(i);
       return espera({ ok: true, correo: !!d.enviar }, 700);
     },
+    comprasDatos: () => espera({ items: JSON.parse(JSON.stringify(compras)) }, 300),
+    comprasAgregar: d => { compras.unshift({ id: 'C-' + Date.now(), fecha: new Date().toISOString(), que: d.que, cant: d.cant, para: '', pidio: 'Daiana', comprado: false }); return espera({ items: JSON.parse(JSON.stringify(compras)) }, 500); },
+    comprasMarcar: (id, ok) => { Object.assign(compras.find(c => c.id === id), { comprado: ok, compro: 'Daiana', fechaCompra: new Date().toISOString() }); return espera({ items: JSON.parse(JSON.stringify(compras)) }, 400); },
     getFoto: () => espera(''),
     moverAviso: (id, destino) => { const i = items.find(x => x.id === id); Object.assign(i, { tipo: destino, diag: '', estado: '', asignado: '', nota: '', prioridad: '', cat: '', nuevo: true }); return espera({ ok: true }, 600); },
   };
