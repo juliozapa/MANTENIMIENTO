@@ -39,6 +39,12 @@ h1{font-size:24px;margin:0 0 2px}
 .tarea{background:#fff;border:1px solid var(--borde);border-radius:18px;overflow:hidden;margin-bottom:16px;box-shadow:0 1px 3px rgba(16,36,29,.05)}
 .tarea .foto{width:100%;aspect-ratio:2/1;background:var(--gris);display:flex;align-items:center;justify-content:center;color:#A9B4BE;font-size:14px;overflow:hidden;border:0;padding:0}
 .tarea .foto img{width:100%;height:100%;object-fit:cover;display:block}
+.tarea button.foto{cursor:zoom-in;position:relative}
+.tarea .foto .lupa{position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.6);color:#fff;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600}
+.visor{position:fixed;inset:0;z-index:70;background:#000;display:flex;align-items:center;justify-content:center}
+.visor img{width:100%;height:100%;object-fit:contain;display:block}
+.visor .cerrar{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;background:rgba(255,255,255,.92);color:#111;border:0;border-radius:999px;padding:10px 16px;font-weight:700;font-size:16px}
+.visor .cargando{position:absolute;color:#fff;background:none;border:0}
 .tarea .cuerpo{padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px}
 .fila1{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .cuando{border-radius:8px;padding:4px 10px;font-size:14px;font-weight:700;background:var(--gris);color:#44525C}
@@ -169,7 +175,7 @@ function tarjeta(i) {
   const src = T.foto[i.id] || i.mini;
   const nota = String(i.nota || '').trim();
   return `<article class="tarea" id="t-${esc(i.id)}">
-    <div class="foto">${src ? `<img src="${esc(src)}" alt="Foto del problema">` : 'Sin foto'}</div>
+    ${src ? `<button class="foto" onclick="verFoto(${q(i.id)})" aria-label="Ver la foto completa"><img src="${esc(src)}" alt="Foto del problema"><span class="lupa">🔍 Ver completa</span></button>` : '<div class="foto">Sin foto</div>'}
     <div class="cuerpo">
       <div class="fila1"><span class="cuando ${c.c}">${esc(c.t)}</span><span class="tipo">${esc(ICONO[i.tipo] || i.tipo)}${i.cat ? ' · ' + esc(i.cat) : ''}</span>${/^🔴/.test(i.prioridad) ? '<span class="riesgo">🔴 Riesgo</span>' : ''}</div>
       <h2>${esc(i.titulo)}</h2>
@@ -191,7 +197,7 @@ async function cargarFoto(i) {
   try {
     T.foto[i.id] = await api('getFoto', i.foto);
     const b = document.querySelector('#t-' + CSS.escape(i.id) + ' .foto');
-    if (b && T.foto[i.id]) b.innerHTML = `<img src="${esc(T.foto[i.id])}" alt="Foto del problema">`;
+    if (b && T.foto[i.id]) { const img = b.querySelector('img'); if (img) img.src = T.foto[i.id]; else render(); }
   } catch (e) { console.warn('Foto:', e.message || e); }
 }
 
@@ -335,9 +341,22 @@ async function marcarCompra(id, ok) {
   catch (e) { c.comprado = !ok; render(); if (e instanceof LoginNeeded) { location.href = './'; return; } toast('No se pudo guardar: ' + (e.message || e)); }
 }
 
+/* ---------- Foto completa ---------- */
+function verFoto(id) {
+  const i = item(id); if (!i) return;
+  const src = T.foto[id] || i.mini; if (!src) return;
+  const v = document.createElement('div');
+  v.className = 'visor'; v.id = 'visor'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Foto completa');
+  v.innerHTML = `<img src="${esc(src)}" alt="Foto del problema">${T.foto[id] || !i.foto ? '' : '<div class="cargando">Cargando la foto…</div>'}<button class="cerrar" onclick="cerrarFoto()">✕ Cerrar</button>`;
+  v.addEventListener('click', e => { if (e.target === v || e.target.tagName === 'IMG') cerrarFoto(); });
+  document.body.appendChild(v); document.body.style.overflow = 'hidden';
+  if (!T.foto[id] && i.foto) api('getFoto', i.foto).then(u => { T.foto[id] = u; const x = document.getElementById('visor'); if (x && u) { x.querySelector('img').src = u; const c = x.querySelector('.cargando'); if (c) c.remove(); } }).catch(() => {});
+}
+function cerrarFoto() { const v = document.getElementById('visor'); if (v) v.remove(); document.body.style.overflow = T.hoja ? 'hidden' : ''; }
+
 let tt;
 function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => { el.hidden = true; }, 3500); }
-addEventListener('keydown', e => { if (e.key === 'Escape' && T.hoja) cerrarHoja(); });
+addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (document.getElementById('visor')) cerrarFoto(); else if (T.hoja) cerrarHoja(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && T.d && !T.hoja && !T.enviando) cargar(); });
 
 /* ---------- Datos de ejemplo (?mock=1) ---------- */
